@@ -26,17 +26,24 @@ Decyzje: [006](../decisions/006-konto-uslugi-lectora-api.md), [008](../decisions
 
 ## Moduły
 
-| Moduł | Odpowiedzialność | Zależy od |
-|---|---|---|
-| `ConfigModule` | wczytanie i walidacja zmiennych środowiskowych (zod) | — |
-| `FirebaseModule` | `firebase-admin`: `Auth` i `Firestore` jako providery | Config |
-| `AuthModule` | globalny `FirebaseAuthGuard`, `@Public()`, `@CurrentUser()` | Firebase |
-| `LecturesModule` | REST `/lectures`, własność wykładu, repozytorium Firestore | Firebase, Storage, Processing |
-| `StorageModule` | podpisane URL, odczyt/zapis/usuwanie obiektów (`@google-cloud/storage`) | Config |
-| `TranscriptionModule` | `BatchRecognize`, stan operacji, parsowanie wyniku (`@google-cloud/speech` v2) | Config, Storage |
-| `SummaryModule` | prompt, wywołanie Gemini, walidacja JSON (`@google/genai`) | Config |
-| `ProcessingModule` | maszyna stanów `created → … → done/failed`, transakcje przejść | Lectures repo, Transcription, Summary, Storage |
-| `HealthModule` | `GET /health` (publiczny) | — |
+Kod dzielimy na dwie części:
+- `src/common/`: infrastruktura współdzielona, bez własnych endpointów (Firebase Admin, guardy, dekoratory, typy, później konfiguracja, logger i filtry błędów).
+- `src/modules/`: funkcje aplikacji. Każdy moduł to folder z `*.module.ts`, kontrolerem i serwisami.
+
+| Element | Gdzie | Odpowiedzialność | Stan |
+|---|---|---|---|
+| `FirebaseModule` | `common/firebase/` | `firebase-admin`: `Auth` jako provider (`FIREBASE_AUTH`), globalny | jest |
+| `FirebaseAuthGuard` | `common/guards/` | globalny guard (`APP_GUARD` w `app.module.ts`), weryfikuje ID token | jest |
+| `@Public()`, `@CurrentUser()` | `common/decorators/` | wyłączenie guarda, użytkownik z żądania | jest |
+| `AuthUser` | `common/types/` | `{ uid, email }` | jest |
+| `HealthModule` | `modules/health/` | `GET /health` (publiczny) | jest |
+| `MeModule` | `modules/me/` | `GET /me` | jest |
+| `ConfigModule` | `common/config/` | wczytanie i walidacja zmiennych środowiskowych (zod) | faza 2 |
+| `LecturesModule` | `modules/lectures/` | REST `/lectures`, własność wykładu, repozytorium Firestore | faza 2 |
+| `StorageModule` | `modules/storage/` | podpisane URL, odczyt/zapis/usuwanie obiektów (`@google-cloud/storage`) | faza 2 |
+| `TranscriptionModule` | `modules/transcription/` | `BatchRecognize`, stan operacji, parsowanie wyniku (`@google-cloud/speech` v2) | faza 3 |
+| `ProcessingModule` | `modules/processing/` | maszyna stanów `created → … → done/failed`, transakcje przejść | faza 3 |
+| `SummaryModule` | `modules/summary/` | prompt, wywołanie Gemini, walidacja JSON (`@google/genai`) | faza 4 |
 
 `ProcessingService` jest jedynym miejscem, które zmienia `status`. Kontroler tylko deleguje.
 
@@ -85,65 +92,53 @@ interface LectureDoc {
 
 Indeks złożony (`firestore.indexes.json`): `ownerUid ASC, createdAt DESC` dla `GET /lectures`.
 
-## Struktura plików
+## Struktura plików (stan obecny)
 
 ```
 api/
-├── Dockerfile                    # multi-stage: build (node:22) → runtime (node:22-slim), USER node
-├── .dockerignore
-├── .env.example                  # lista zmiennych, bez sekretów
 ├── package.json
 ├── nest-cli.json
 ├── tsconfig.json
 ├── tsconfig.build.json
-├── src/
-│   ├── main.ts                   # bootstrap, CORS, ValidationPipe, logger JSON, PORT z env
-│   ├── app.module.ts
-│   ├── config/
-│   │   ├── config.module.ts
-│   │   └── env.schema.ts         # zod: walidacja zmiennych przy starcie
-│   ├── firebase/
-│   │   ├── firebase.module.ts
-│   │   └── firebase.providers.ts # initializeApp({ projectId }), tokeny FIREBASE_AUTH, FIRESTORE
-│   ├── auth/
-│   │   ├── auth.module.ts
-│   │   ├── firebase-auth.guard.ts
-│   │   ├── public.decorator.ts
-│   │   ├── current-user.decorator.ts
-│   │   └── auth-user.ts          # { uid, email }
-│   ├── me/
-│   │   └── me.controller.ts
-│   ├── lectures/
-│   │   ├── lectures.module.ts
-│   │   ├── lectures.controller.ts
-│   │   ├── lectures.service.ts   # getOwned(), list(), create(), delete()
-│   │   ├── lectures.repository.ts# jedyne miejsce z wywołaniami Firestore
-│   │   ├── lecture.types.ts      # LectureDoc, LectureStatus
-│   │   └── dto/
-│   │       ├── create-lecture.dto.ts
-│   │       ├── update-lecture.dto.ts
-│   │       └── lecture.response.ts  # kształt odpowiedzi (kopiowany do web/)
-│   ├── storage/
-│   │   ├── storage.module.ts
-│   │   ├── storage.service.ts    # createUploadUrl, getMetadata, readText, writeText, deletePrefix
-│   │   └── storage.paths.ts      # recordingPath(uid,id), sttOutputPrefix, transcriptPath
-│   ├── transcription/
-│   │   ├── transcription.module.ts
-│   │   ├── transcription.service.ts  # start(), check()
-│   │   └── stt-result.parser.ts      # JSON z GCS → tekst
-│   ├── summary/
-│   │   ├── summary.module.ts
-│   │   ├── summary.service.ts    # generate(), ponowienia
-│   │   ├── summary.prompt.ts
-│   │   └── summary.schema.ts     # responseSchema dla Gemini + schemat zod
-│   ├── processing/
-│   │   ├── processing.module.ts
-│   │   └── processing.service.ts # startTranscription(), advance(), retry()
-│   ├── health/
-│   │   └── health.controller.ts
-│   └── common/
-│       ├── logger.ts             # JSON z polem severity dla Cloud Logging
-│       └── http-exception.filter.ts
+├── AGENTS.md, CLAUDE.md, .claude/, .agents/   # z nest new: wskazówki i skille dla asystentów AI
+└── src/
+    ├── main.ts                       # bootstrap, CORS (CORS_ORIGINS), PORT z env
+    ├── app.module.ts                 # importy modułów + globalny FirebaseAuthGuard (APP_GUARD)
+    ├── common/
+    │   ├── firebase/
+    │   │   └── firebase.module.ts    # initializeApp({ projectId }), provider FIREBASE_AUTH
+    │   ├── guards/
+    │   │   └── firebase-auth.guard.ts# Bearer <ID token> → verifyIdToken → request.user
+    │   ├── decorators/
+    │   │   ├── public.decorator.ts   # @Public(): endpoint bez logowania
+    │   │   └── current-user.decorator.ts # @CurrentUser(): AuthUser z żądania
+    │   └── types/
+    │       └── auth-user.ts          # { uid, email }
+    └── modules/
+        ├── health/
+        │   ├── health.module.ts
+        │   └── health.controller.ts  # GET /health
+        └── me/
+            ├── me.module.ts
+            └── me.controller.ts      # GET /me
+```
+
+Kolejne fazy dokładają pliki w tym samym układzie:
+
+```
+src/common/
+  config/            config.module.ts, env.schema.ts (zod)       faza 2
+  logger.ts          JSON z polem severity dla Cloud Logging     faza 5
+  filters/           http-exception.filter.ts                    faza 5
+src/modules/
+  lectures/          lectures.module/controller/service/repository.ts, lecture.types.ts,
+                     dto/ (create-lecture, update-lecture, lecture.response)   faza 2
+  storage/           storage.service.ts (createUploadUrl, getMetadata, readText,
+                     writeText, deletePrefix), storage.paths.ts               faza 2
+  transcription/     transcription.service.ts (start, check), stt-result.parser.ts   faza 3
+  processing/        processing.service.ts (startTranscription, advance, retry)      faza 3
+  summary/           summary.service.ts, summary.prompt.ts, summary.schema.ts         faza 4
+api/Dockerfile, .dockerignore, .env.example                                           faza 0/2
 ```
 
 ## Konfiguracja (zmienne środowiskowe)
@@ -165,19 +160,30 @@ Brak sekretów, więc Secret Manager nie jest potrzebny. Wszystkie usługi uwier
 
 ## Wdrożenie
 
-`make deploy-api`:
+```bash
+make deploy-api
+```
+
+Co robi (`Makefile` w katalogu głównym):
 ```bash
 gcloud run deploy lectora-api \
   --source api \
+  --project lectora-517017 \
   --region europe-west4 \
   --service-account lectora-api@lectora-517017.iam.gserviceaccount.com \
   --allow-unauthenticated \
   --timeout 300 --memory 512Mi --cpu 1 \
   --min-instances 0 --max-instances 3 \
   --env-vars-file api/env.prod.yaml \
-  --project lectora-517017
+  --quiet
 ```
-`--source` buduje obraz w Cloud Build i zapisuje go w Artifact Registry.
+- `--source api` wysyła katalog do Cloud Build, który buduje obraz z `api/Dockerfile` i zapisuje go w Artifact Registry (`cloud-run-source-deploy`).
+- `api/Dockerfile`: dwa etapy na `node:24-slim` (npm 11). Pierwszy robi `npm ci`, `nest build` i `npm prune --omit=dev`, drugi uruchamia `node dist/main.js` jako użytkownik `node`.
+- `api/env.prod.yaml`: `GCP_PROJECT_ID`, `GCP_REGION`, `CORS_ORIGINS`. Bez sekretów.
+- `--env-vars-file` zastępuje wszystkie zmienne usługi, więc każda nowa zmienna musi trafić do tego pliku.
+- URL usługi: `make api-url` (dziś `https://lectora-api-tus5zvzkwq-ez.a.run.app`).
+
+Wymagania: `gcloud` zalogowany na konto z prawem do wdrażania w projekcie. Cloud Build działa na domyślnym koncie Compute (znany problem z decyzji 006, faza 5).
 
 ## Logowanie i monitoring
 - Logger pisze JSON do stdout: `{ severity, message, lectureId, uid, stage }`. Cloud Logging sam rozpoznaje `severity`.

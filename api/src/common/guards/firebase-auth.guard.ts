@@ -10,8 +10,8 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 
 import { FIREBASE_AUTH, type FirebaseAuth } from '../firebase/firebase.module.js';
-import type { AuthUser } from './auth-user.js';
-import { IS_PUBLIC_KEY } from './public.decorator.js';
+import type { AuthUser } from '../types/auth-user.js';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 
 /** Globalny guard: wymaga nagłówka `Authorization: Bearer <Firebase ID token>` (decyzja 010). */
 @Injectable()

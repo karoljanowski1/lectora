@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
-import { AuthModule } from './auth/auth.module.js';
-import { FirebaseModule } from './firebase/firebase.module.js';
-import { HealthController } from './health/health.controller.js';
-import { MeController } from './me/me.controller.js';
+import { FirebaseModule } from './common/firebase/firebase.module.js';
+import { FirebaseAuthGuard } from './common/guards/firebase-auth.guard.js';
+import { HealthModule } from './modules/health/health.module.js';
+import { MeModule } from './modules/me/me.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -17,9 +18,13 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'api',
     }),
+    // common: infrastruktura współdzielona przez moduły
     FirebaseModule,
-    AuthModule,
+    // modules: funkcje aplikacji
+    HealthModule,
+    MeModule,
   ],
-  controllers: [HealthController, MeController],
+  // Globalny guard: każdy endpoint wymaga ID tokenu Firebase, chyba że ma @Public() (decyzja 010).
+  providers: [{ provide: APP_GUARD, useClass: FirebaseAuthGuard }],
 })
 export class AppModule {}
