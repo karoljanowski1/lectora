@@ -3,16 +3,17 @@
 Każda faza kończy się czymś, co działa na produkcji (Cloud Run + Hosting) i co da się pokazać. Role IAM dodajemy dopiero w fazie, która ich potrzebuje (decyzja [006](decisions/006-konto-uslugi-lectora-api.md)).
 
 ## Faza 0: szkielet repo
-- [ ] Monorepo: `api/` (`nest new`), `web/` (`npm create vite@latest web -- --template react-ts`), `docs/`.
+- [x] Monorepo: `api/` (`nest new`), `web/` (`npm create vite@latest web -- --template react-ts`), `docs/`.
 - [ ] Bucket nagrań (decyzja 017):
   ```bash
   gcloud storage buckets create gs://lectora-517017-recordings --project lectora-517017 \
     --location europe-west4 --uniform-bucket-level-access --public-access-prevention
   ```
-- [ ] `firebase.json`, `.firebaserc` (`lectora-517017`), `firestore.rules` z `allow read, write: if false`, `firestore.indexes.json`.
-- [ ] `Makefile`: `dev-api`, `dev-web`, `deploy-api`, `deploy-web`, `deploy-rules`.
-- [ ] `api/Dockerfile`, `GET /health`, pierwszy `make deploy-api` na istniejące `lectora-api`.
-- [ ] `make deploy-rules`.
+- [x] `firebase.json` (Hosting), `.firebaserc` (`lectora-517017`).
+- [x] `Makefile`: `dev-api`, `dev-web`, `deploy-api`, `deploy-web`, `deploy`, `api-url`.
+- [x] `api/Dockerfile`, `api/env.prod.yaml`, `GET /health`.
+- [ ] Pierwszy `make deploy-api` i `make deploy-web`.
+- [ ] Faza 2: `firestore.rules` z `allow read, write: if false`, `firestore.indexes.json`, sekcja `firestore` w `firebase.json`, `make deploy-rules`.
 
 **Gotowe, gdy:** `curl $API/health` zwraca `{ ok: true }`.
 

@@ -23,11 +23,11 @@ lectora-1/
 ├── infra/
 │   └── storage-cors.json   # CORS bucketu dla uploadu z przeglądarki
 ├── docs/
-├── firebase.json
+├── firebase.json           # Firebase Hosting (web/dist)
 ├── .firebaserc
-├── firestore.rules         # wszystko zablokowane (decyzja 014)
-├── firestore.indexes.json
-└── Makefile                # dev-api, dev-web, deploy-api, deploy-web, deploy-rules
+├── firestore.rules         # faza 2: wszystko zablokowane (decyzja 014)
+├── firestore.indexes.json  # faza 2
+└── Makefile                # dev-api, dev-web, deploy-api, deploy-web, deploy, api-url
 ```
 
 ## Stan projektu GCP (2026-12-16)

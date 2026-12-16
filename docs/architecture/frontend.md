@@ -96,20 +96,21 @@ web/
 Kolejne fazy dokładają foldery w tym samym układzie: `features/recording/` (nagrywanie i upload, faza 2), `features/lectures/` (lista i widok wykładu, fazy 2–3) i `features/summary/` (podsumowanie, faza 4).
 
 ## Konfiguracja i wdrożenie
-- `web/.env.local` (lokalnie) i `web/.env.production` (build). Wartości `VITE_FIREBASE_*` nie są tajne, `VITE_API_URL` to URL usługi Cloud Run.
-- `firebase.json` w katalogu głównym:
-  ```json
-  {
-    "hosting": {
-      "public": "web/dist",
-      "ignore": ["**/.*"],
-      "rewrites": [{ "source": "**", "destination": "/index.html" }]
-    },
-    "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" }
-  }
-  ```
-  Rewrite `**` → `index.html` obsługuje trasy React Router. API **nie** idzie przez Hosting (decyzja 015).
-- `make deploy-web` uruchamia `npm --prefix web run build && firebase deploy --only hosting --project lectora-517017`.
+
+```bash
+make deploy-web
+```
+
+Co robi:
+1. Pobiera URL usługi `lectora-api` z Cloud Run (`gcloud run services describe`) i przerywa, jeśli go nie ma. Potem `VITE_API_URL=<url> npm --prefix web run build`. Zmienna ze środowiska ma pierwszeństwo przed `web/.env.local`, więc build nie trafi na `localhost`. `VITE_FIREBASE_*` idą z `web/.env.local`.
+2. `firebase deploy --only hosting --project lectora-517017`: wysyła `web/dist` na `https://lectora-517017.web.app`.
+
+`firebase.json` w katalogu głównym:
+- `public: web/dist`, rewrite `**` → `/index.html` dla tras React Router. API **nie** idzie przez Hosting (decyzja 015).
+- Nagłówki cache: `/assets/**` na rok (`immutable`, nazwy z hashem), `/index.html` z `no-cache`, żeby nowa wersja była widoczna od razu.
+- Sekcja `firestore` (reguły i indeksy) dojdzie w fazie 2 razem z `make deploy-rules`.
+
+`.firebaserc` ustawia domyślny projekt `lectora-517017`. Wymagany jest `firebase` CLI zalogowany na konto z dostępem do projektu.
 
 ## Uruchomienie lokalne
 ```bash

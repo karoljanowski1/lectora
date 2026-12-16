@@ -1,0 +1,9 @@
+# Pliki pomijane przy gcloud run deploy --source api
+.gcloudignore
+node_modules/
+dist/
+.env
+.env.*
+*.log
+.claude/
+.agents/
