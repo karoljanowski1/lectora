@@ -3,7 +3,7 @@
 Status: przyjęta, 2026-12-16
 
 ## Kontekst
-W projekcie jest tylko bucket `run-sources-lectora-517017-europe-west4`, którego Cloud Run używa na źródła przy `gcloud run deploy --source`. Domyślnego bucketu Firebase Storage nie ma. Upload idzie przez podpisane URL (decyzja 011), więc reguły Firebase Storage nie są potrzebne.
+W projekcie jest tylko bucket `run-sources-lectora-517017-europe-west4`, którego Cloud Run używa na źródła przy `gcloud run deploy --source`. Domyślnego bucketu Firebase Storage nie ma. Upload idzie przez adresy wydawane przez backend (decyzja 018, wcześniej podpisane URL z decyzji 011), więc reguły Firebase Storage nie są potrzebne.
 
 ## Decyzja
 - Tworzymy zwykły bucket `gs://lectora-517017-recordings` w `europe-west4` (decyzja 008).

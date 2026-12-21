@@ -3,7 +3,7 @@ REGION  := europe-west4
 SERVICE := lectora-api
 API_SA  := lectora-api@$(PROJECT).iam.gserviceaccount.com
 
-.PHONY: help dev-api dev-web deploy-api deploy-web deploy api-url
+.PHONY: help dev-api dev-web deploy-api deploy-web deploy api-url deploy-rules storage-cors
 
 help:
 	@echo "make dev-api     # Nest lokalnie (http://localhost:3000)"
@@ -12,6 +12,8 @@ help:
 	@echo "make deploy-web  # build web z URL-em API z Cloud Run + Firebase Hosting"
 	@echo "make deploy      # najpierw API, potem web"
 	@echo "make api-url     # URL usługi $(SERVICE)"
+	@echo "make deploy-rules # reguły i indeksy Firestore (firestore.rules, firestore.indexes.json)"
+	@echo "make storage-cors # CORS bucketu nagrań z infra/storage-cors.json"
 
 dev-api:
 	npm --prefix api run start:dev
@@ -45,3 +47,11 @@ deploy-web:
 	firebase deploy --only hosting --project $(PROJECT)
 
 deploy: deploy-api deploy-web
+
+# Reguły Firestore (wszystko zablokowane dla klienta, decyzja 014) i indeks listy wykładów.
+deploy-rules:
+	firebase deploy --only firestore --project $(PROJECT)
+
+# CORS bucketu nagrań: przeglądarka wysyła PUT-y do sesji resumable (decyzja 018).
+storage-cors:
+	gcloud storage buckets update gs://$(PROJECT)-recordings --cors-file=infra/storage-cors.json

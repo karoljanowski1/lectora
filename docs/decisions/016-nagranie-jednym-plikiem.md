@@ -1,14 +1,14 @@
 # 016. Nagranie jako jeden plik WebM/Opus
 
-Status: przyjęta, 2026-12-16
+Status: przyjęta 2026-12-16, częściowo zastąpiona przez 018 i 019. Wysyłka po zatrzymaniu zastąpiona przez [018](018-upload-na-biezaco-resumable.md), a IndexedDB i odzyskiwanie po zamknięciu karty przez [019](019-dzwiek-karty-bez-indexeddb.md) (format i upload pliku obowiązują dalej).
 
 ## Kontekst
 Nagrywanie można wysyłać na bieżąco w kawałkach (odporne na awarię karty, ale wymaga sklejania na serwerze) albo jednym plikiem po zakończeniu.
 
 ## Decyzja
-- `MediaRecorder` nagrywa `audio/webm;codecs=opus` z `timeslice` 10 s. W przeglądarkach bez WebM (Safari) nagrywa `audio/mp4`. Kawałki trafiają do pamięci i dodatkowo do IndexedDB.
-- Po zatrzymaniu kawałki są sklejane w jeden `Blob` i wysyłane jednym `PUT` (decyzja 011).
-- Jeśli karta się zamknie, przy następnym wejściu aplikacja proponuje wysłanie nagrania odzyskanego z IndexedDB.
+- `MediaRecorder` nagrywa `audio/webm;codecs=opus` z `timeslice` 10 s. W przeglądarkach bez WebM (Safari) nagrywa `audio/mp4`. Kawałki trafiają do pamięci ~~i dodatkowo do IndexedDB~~ (bez IndexedDB od decyzji 019).
+- ~~Po zatrzymaniu kawałki są sklejane w jeden `Blob` i wysyłane jednym `PUT` (decyzja 011).~~ Zastąpione przez 018: kawałki idą na bieżąco do jednej sesji resumable.
+- ~~Jeśli karta się zamknie, przy następnym wejściu aplikacja proponuje wysłanie nagrania odzyskanego z IndexedDB.~~ Zastąpione przez 019.
 - Oprócz nagrywania można wgrać gotowy plik audio (`.webm`, `.mp3`, `.m4a`, `.wav`, `.flac`, `.ogg`).
 
 ## Konsekwencje

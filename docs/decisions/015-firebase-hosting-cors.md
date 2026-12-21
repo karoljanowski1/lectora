@@ -13,4 +13,4 @@ Firebase Hosting może przekierowywać `/api/**` do Cloud Run (rewrite), co daje
 
 ## Konsekwencje
 - Brak limitu 60 s. Obowiązuje timeout Cloud Run (300 s).
-- Dwie domeny, więc trzeba utrzymać listę `CORS_ORIGINS` i CORS na buckecie (decyzja 011).
+- Dwie domeny, więc trzeba utrzymać listę `CORS_ORIGINS` i CORS na buckecie (decyzja 018).

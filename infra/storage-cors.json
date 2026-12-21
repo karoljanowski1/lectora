@@ -1,0 +1,12 @@
+[
+  {
+    "origin": [
+      "https://lectora-517017.web.app",
+      "https://lectora-517017.firebaseapp.com",
+      "http://localhost:5173"
+    ],
+    "method": ["PUT"],
+    "responseHeader": ["Content-Type", "Content-Range", "Range"],
+    "maxAgeSeconds": 3600
+  }
+]

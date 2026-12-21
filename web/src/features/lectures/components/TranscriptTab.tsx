@@ -1,0 +1,169 @@
+import { useEffect, useState } from 'react'
+import { CheckIcon, CopyIcon, Loader2Icon, RotateCcwIcon } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { getLecture, getTranscript, retryLecture, type Lecture } from '@/features/lectures/api'
+import { SearchableText } from '@/features/lectures/components/SearchableText'
+
+// Tab „Transkrypcja” na /lectures/:id. Status przychodzi z LecturePage (polling refresh),
+// a tekst pobieramy z GET /lectures/:id/transcript dopiero, gdy jest gotowy.
+
+type TextState = { status: 'loading' } | { status: 'ok'; text: string } | { status: 'error'; message: string }
+
+const STUCK_AFTER_MS = 60 * 60 * 1000
+
+/** Aktualny czas odświeżany co `intervalMs` (Date.now w renderze nie jest czysty). */
+function useNow(intervalMs: number) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(timer)
+  }, [intervalMs])
+  return now
+}
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Nieznany błąd')
+
+export function TranscriptTab({ lecture, onChange }: { lecture: Lecture; onChange: (lecture: Lecture) => void }) {
+  const ready = lecture.transcription?.finishedAt != null
+  return (
+    <Card className="overflow-visible">
+      <CardContent>
+        {ready ? <TranscriptText lectureId={lecture.id} /> : <TranscriptPending lecture={lecture} onChange={onChange} />}
+      </CardContent>
+    </Card>
+  )
+}
+
+function TranscriptPending({ lecture, onChange }: { lecture: Lecture; onChange: (lecture: Lecture) => void }) {
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const now = useNow(60_000)
+
+  const start = async () => {
+    setStarting(true)
+    setError(null)
+    try {
+      onChange(await retryLecture(lecture.id))
+    } catch (err) {
+      setError(errorMessage(err))
+      // Żądanie mogło dojść do serwera mimo błędu (np. zerwane połączenie): pobieramy aktualny stan.
+      getLecture(lecture.id).then(onChange, () => {})
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  const startButton = (label: string) => (
+    <Button size="sm" variant="outline" className="w-fit gap-2" onClick={() => void start()} disabled={starting}>
+      {starting ? <Loader2Icon className="size-4 animate-spin" /> : <RotateCcwIcon className="size-4" />}
+      {label}
+    </Button>
+  )
+
+  let body
+  if (!lecture.audio.uploaded) {
+    body = <p className="text-sm text-muted-foreground">Nagranie nie dotarło w całości, więc nie ma czego transkrybować.</p>
+  } else if (lecture.status === 'transcribing') {
+    // Po godzinie backend pozwala uruchomić transkrypcję od nowa (canStartTranscription).
+    const stuck =
+      lecture.transcription !== null && now - new Date(lecture.transcription.startedAt).getTime() > STUCK_AFTER_MS
+    body = (
+      <div className="flex flex-col gap-3">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2Icon className="size-4 animate-spin" />
+          {stuck ? 'Transkrypcja trwa podejrzanie długo.' : 'Trwa transkrypcja. Może to potrwać kilka minut.'}
+        </p>
+        {stuck && startButton('Uruchom od nowa')}
+      </div>
+    )
+  } else if (lecture.status === 'failed' && lecture.error?.stage === 'transcription') {
+    body = (
+      <div className="flex flex-col gap-3">
+        <p role="alert" className="text-sm text-destructive">
+          Transkrypcja nie powiodła się: {lecture.error.message}
+        </p>
+        {startButton('Spróbuj ponownie')}
+      </div>
+    )
+  } else {
+    // `created` z wysłanym nagraniem: nagrane przed włączeniem transkrypcji.
+    body = (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted-foreground">To nagranie nie ma jeszcze transkrypcji.</p>
+        {startButton('Transkrybuj')}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {body}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function TranscriptText({ lectureId }: { lectureId: string }) {
+  const [state, setState] = useState<TextState>({ status: 'loading' })
+
+  useEffect(() => {
+    let cancelled = false
+    getTranscript(lectureId)
+      .then(({ text }) => !cancelled && setState({ status: 'ok', text }))
+      .catch((error: unknown) => !cancelled && setState({ status: 'error', message: errorMessage(error) }))
+    return () => {
+      cancelled = true
+    }
+  }, [lectureId])
+
+  if (state.status === 'loading') {
+    return (
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-11/12" />
+        <Skeleton className="h-4 w-4/5" />
+      </div>
+    )
+  }
+  if (state.status === 'error') {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Nie udało się pobrać transkrypcji: {state.message}
+      </p>
+    )
+  }
+  if (!state.text) {
+    return <p className="text-sm text-muted-foreground">W nagraniu nie rozpoznano mowy.</p>
+  }
+  return (
+    <SearchableText text={state.text} placeholder="Szukaj w transkrypcji" actions={<CopyButton text={state.text} />} />
+  )
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    await navigator.clipboard.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <Button
+      variant="outline"
+      size="icon"
+      aria-label={copied ? 'Skopiowano' : 'Kopiuj transkrypcję'}
+      title={copied ? 'Skopiowano' : 'Kopiuj transkrypcję'}
+      onClick={() => void copy().catch(() => {})}
+    >
+      {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+    </Button>
+  )
+}

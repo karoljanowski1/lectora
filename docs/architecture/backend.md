@@ -1,6 +1,8 @@
 # Architektura: backend (NestJS na Cloud Run)
 
-Decyzje: [006](../decisions/006-konto-uslugi-lectora-api.md), [008](../decisions/008-region-europe-west4.md), [009](../decisions/009-react-nest.md), [010](../decisions/010-logowanie-email-haslo.md), [011](../decisions/011-upload-podpisane-url.md), [012](../decisions/012-przetwarzanie-sterowane-zadaniami.md), [013](../decisions/013-vertex-ai-gemini.md), [014](../decisions/014-dane-tylko-przez-backend.md)
+Decyzje: [006](../decisions/006-konto-uslugi-lectora-api.md), [008](../decisions/008-region-europe-west4.md), [009](../decisions/009-react-nest.md), [010](../decisions/010-logowanie-email-haslo.md), [018](../decisions/018-upload-na-biezaco-resumable.md), [012](../decisions/012-przetwarzanie-sterowane-zadaniami.md), [013](../decisions/013-vertex-ai-gemini.md), [014](../decisions/014-dane-tylko-przez-backend.md), [019](../decisions/019-dzwiek-karty-bez-indexeddb.md), [020](../decisions/020-api-wykladow-firebase-admin.md), [021](../decisions/021-fetch-308-gcs.md)
+
+Szczegóły każdej usługi Google (konfiguracja, IAM, komendy): [google-cloud.md](google-cloud.md).
 
 ## Diagram
 
@@ -8,7 +10,7 @@ Decyzje: [006](../decisions/006-konto-uslugi-lectora-api.md), [008](../decisions
                         Firebase Hosting (web/dist)
                                  │
                  ┌───────────────┼──────────────────────────────┐
-                 │ Firebase Auth │ (e-mail + hasło, ID token)    │ PUT (podpisany URL)
+                 │ Firebase Auth │ (e-mail + hasło, ID token)    │ PUT paczek (sesja resumable)
                  ▼               ▼                               ▼
           identitytoolkit   Cloud Run: lectora-api (europe-west4)   Cloud Storage lectora-517017-recordings
                             konto: lectora-api@…                     (europe-west4)
@@ -16,7 +18,7 @@ Decyzje: [006](../decisions/006-konto-uslugi-lectora-api.md), [008](../decisions
                             │ FirebaseAuthGuard        │              │   │ wynik JSON
                             │ LecturesController       │──────────────┘   │
                             │ ProcessingService ───────┼──> Speech-to-Text v2 (eu, BatchRecognize)
-                            │                   ───────┼──> Vertex AI Gemini (europe-west4)
+                            │                   ───────┼──> Agent Platform: Gemini Helium (global)
                             │                   ───────┼──> Firestore (europe-west4): lectures/{id}
                             └──────────────────────────┘
                                        │ stdout JSON
@@ -27,20 +29,20 @@ Decyzje: [006](../decisions/006-konto-uslugi-lectora-api.md), [008](../decisions
 ## Moduły
 
 Kod dzielimy na dwie części:
-- `src/common/`: infrastruktura współdzielona, bez własnych endpointów (Firebase Admin, guardy, dekoratory, typy, później konfiguracja, logger i filtry błędów).
+- `src/common/`: infrastruktura współdzielona, bez własnych endpointów (konfiguracja, Firebase Admin, guardy, dekoratory, typy, później logger i filtry błędów).
 - `src/modules/`: funkcje aplikacji. Każdy moduł to folder z `*.module.ts`, kontrolerem i serwisami.
 
 | Element | Gdzie | Odpowiedzialność | Stan |
 |---|---|---|---|
-| `FirebaseModule` | `common/firebase/` | `firebase-admin`: `Auth` jako provider (`FIREBASE_AUTH`), globalny | jest |
+| `FirebaseModule` | `common/firebase/` | `firebase-admin`, globalny: `FIREBASE_APP`, `FIREBASE_AUTH`, `FIRESTORE` (decyzja 020) | jest |
 | `FirebaseAuthGuard` | `common/guards/` | globalny guard (`APP_GUARD` w `app.module.ts`), weryfikuje ID token | jest |
 | `@Public()`, `@CurrentUser()` | `common/decorators/` | wyłączenie guarda, użytkownik z żądania | jest |
 | `AuthUser` | `common/types/` | `{ uid, email }` | jest |
 | `HealthModule` | `modules/health/` | `GET /health` (publiczny) | jest |
 | `MeModule` | `modules/me/` | `GET /me` | jest |
-| `ConfigModule` | `common/config/` | wczytanie i walidacja zmiennych środowiskowych (zod) | faza 2 |
-| `LecturesModule` | `modules/lectures/` | REST `/lectures`, własność wykładu, repozytorium Firestore | faza 2 |
-| `StorageModule` | `modules/storage/` | podpisane URL, odczyt/zapis/usuwanie obiektów (`@google-cloud/storage`) | faza 2 |
+| `ConfigModule` | `@nestjs/config` + `common/config/env.schema.ts` | wczytanie `.env` i walidacja zmiennych (zod), globalny | jest (2026-12-21) |
+| `LecturesModule` | `modules/lectures/` | REST `/lectures`, własność wykładu, repozytorium Firestore | jest (2026-12-21) |
+| `StorageModule` | `modules/storage/` | sesje resumable uploadu, metadane, usuwanie (`getStorage()` z `firebase-admin`) | jest (2026-12-21) |
 | `TranscriptionModule` | `modules/transcription/` | `BatchRecognize`, stan operacji, parsowanie wyniku (`@google-cloud/speech` v2) | faza 3 |
 | `ProcessingModule` | `modules/processing/` | maszyna stanów `created → … → done/failed`, transakcje przejść | faza 3 |
 | `SummaryModule` | `modules/summary/` | prompt, wywołanie Gemini, walidacja JSON (`@google/genai`) | faza 4 |
@@ -53,18 +55,43 @@ Kod dzielimy na dwie części:
 |---|---|---|
 | `GET /health` | `{ ok: true }`, bez logowania | — |
 | `GET /me` | `{ uid, email }` | [auth](../flow/auth.md) |
-| `GET /lectures` | lista wykładów użytkownika (bez podsumowań), od najnowszych | — |
-| `POST /lectures` | nowy wykład + podpisany URL | [record](../flow/record.md) |
-| `POST /lectures/:id/upload-url` | nowy podpisany URL (gdy stary wygasł) | record |
-| `POST /lectures/:id/upload-complete` | sprawdzenie pliku, start transkrypcji | record |
-| `POST /lectures/:id/refresh` | posunięcie przetwarzania, zwraca wykład | record, [summary-ai](../flow/summary-ai.md) |
-| `POST /lectures/:id/retry` | ponowienie etapu, który się nie udał | record, summary-ai |
+| `GET /lectures` | lista wykładów użytkownika (bez podsumowań), 50 najnowszych | — |
+| `POST /lectures` | nowy wykład + adres sesji resumable uploadu (na starcie nagrywania) | [record](../flow/record.md) |
+| `POST /lectures/:id/upload-session` | **odłożone** (decyzja 020): nowa sesja uploadu, gdy stara wygasła | record |
+| `POST /lectures/:id/upload-complete` | sprawdzenie pliku i start transkrypcji (`transcribing`); idempotentne (decyzja 023) | record |
+| `POST /lectures/:id/refresh` | sprawdza operację STT; po sukcesie zapisuje tekst, ustawia `summarizing` i liczy podsumowanie Gemini (`done`); przejmuje `summarizing` porzucone ponad 5 min | record, [summary-ai](../flow/summary-ai.md) |
+| `POST /lectures/:id/retry` | ponawia etap: transkrypcję (błąd, nagranie `created` z uploadem, wiszące ponad 1 h) albo podsumowanie (błąd, `done` bez podsumowania, `summarizing` ponad 5 min) | record, summary-ai |
 | `GET /lectures/:id` | szczegóły wykładu z podsumowaniem (bez efektów ubocznych) | — |
-| `GET /lectures/:id/transcript` | transkrypcja jako `text/plain` | record |
-| `PATCH /lectures/:id` | zmiana tytułu | — |
+| `GET /lectures/:id/transcript` | transkrypcja `{ text }` z `transcripts/{uid}/{id}.txt`; `409`, gdy jeszcze nie gotowa | record |
+| `GET /lectures/:id/summary` | podsumowanie `{ intro, concepts, assessment }` z dokumentu; `409`, gdy jeszcze nie ma | summary-ai |
+| `GET /lectures/:id/audio-url` | podpisany URL V4 do odsłuchu `{ url, expiresAt }`, 30 min; `409`, gdy upload niepotwierdzony; `503`, gdy nie da się podpisać (decyzja 022) | — |
+| `PATCH /lectures/:id` | zmiana tytułu i/lub przedmiotu: `{ title?, subject? }`, co najmniej jedno pole; pusty `subject` albo `null` czyści przedmiot | — |
 | `DELETE /lectures/:id` | usunięcie dokumentu i plików | record |
 
-Błędy mają format `{ statusCode, message }`. Cudzy albo nieistniejący wykład zwraca `404`.
+Błędy mają format `{ statusCode, message, error }`. Cudzy albo nieistniejący wykład zwraca `404`.
+
+Zrobione w fazie 2 (2026-12-21): `GET /lectures`, `POST /lectures`, `GET /lectures/:id`, `PATCH /lectures/:id`, `POST /lectures/:id/upload-complete`, `DELETE /lectures/:id`, a potem `GET /lectures/:id/audio-url` i pole `subject`.
+
+Przykłady:
+
+```
+POST /lectures
+Authorization: Bearer <ID token>
+{ "title": "Bazy danych, wykład 7", "contentType": "audio/webm;codecs=opus" }
+
+201
+{ "lecture": { "id": "rjJ5TZf7GrMk0z3MPcpC", "title": "Bazy danych, wykład 7", "status": "created",
+               "audio": { "contentType": "audio/webm", "sizeBytes": null, "uploaded": false },
+               "createdAt": "2026-12-21T11:51:52.779Z", "updatedAt": "2026-12-21T11:51:52.779Z" },
+  "upload": { "sessionUrl": "https://storage.googleapis.com/upload/storage/v1/b/lectora-517017-recordings/o?uploadType=resumable&upload_id=…" } }
+
+POST /lectures  { "title": "", "contentType": "video/mp4" }
+400 { "statusCode": 400, "error": "Bad Request",
+      "message": ["title: Too small: expected string to have >=1 characters", "contentType: Nieobsługiwany format audio"] }
+
+POST /lectures/:id/upload-complete   (zanim przeglądarka zamknęła sesję)
+400 { "statusCode": 400, "error": "Bad Request", "message": "Upload not finished" }
+```
 
 ## Model danych (Firestore)
 
@@ -74,10 +101,16 @@ Kolekcja `lectures`, dokument `{lectureId}` (auto-id):
 interface LectureDoc {
   ownerUid: string;
   title: string;
+  subject?: string | null;    // przedmiot, np. „Analiza matematyczna” (max 100 znaków)
   status: 'created' | 'transcribing' | 'summarizing' | 'done' | 'failed';
   createdAt: Timestamp;
   updatedAt: Timestamp;
-  audio: { path: string; contentType: string; sizeBytes?: number };
+  audio: {
+    path: string;               // recordings/{uid}/{id}/audio
+    contentType: string;        // bez ;codecs=…
+    sizeBytes?: number;         // zadeklarowany przy pliku, rzeczywisty po upload-complete
+    uploadedAt?: Timestamp;     // upload-complete potwierdził obiekt
+  };
   transcription?: {
     operationName: string;
     startedAt: Timestamp;
@@ -85,12 +118,12 @@ interface LectureDoc {
     transcriptPath?: string;    // transcripts/{uid}/{id}.txt
     charCount?: number;
   };
-  summary?: { /* patrz flow/summary-ai.md */ };
-  error?: { stage: 'transcription' | 'summary'; message: string; at: Timestamp };
+  summary?: { startedAt; finishedAt?; model?; content?: { intro; concepts; assessment }; inputTokens?; outputTokens? }; // flow/summary-ai.md
+  error?: { stage: 'transcription' | 'summary'; message: string; at: Timestamp } | null;
 }
 ```
 
-Indeks złożony (`firestore.indexes.json`): `ownerUid ASC, createdAt DESC` dla `GET /lectures`.
+Indeks złożony (`firestore.indexes.json`, wdrożony `make deploy-rules`): `ownerUid ASC, createdAt DESC` dla `GET /lectures`. Reguły (`firestore.rules`): wszystko zablokowane dla klienta (decyzja 014).
 
 ## Struktura plików (stan obecny)
 
@@ -102,11 +135,13 @@ api/
 ├── tsconfig.build.json
 ├── AGENTS.md, CLAUDE.md, .claude/, .agents/   # z nest new: wskazówki i skille dla asystentów AI
 └── src/
-    ├── main.ts                       # bootstrap, CORS (CORS_ORIGINS), PORT z env
-    ├── app.module.ts                 # importy modułów + globalny FirebaseAuthGuard (APP_GUARD)
+    ├── main.ts                       # bootstrap, StandardSchemaValidationPipe, CORS i PORT z ConfigService, shutdown hooks
+    ├── app.module.ts                 # ConfigModule, importy modułów + globalny FirebaseAuthGuard (APP_GUARD)
     ├── common/
+    │   ├── config/
+    │   │   └── env.schema.ts         # zod: PORT, GCP_PROJECT_ID, BUCKET, CORS_ORIGINS, MAX_UPLOAD_BYTES, NODE_ENV
     │   ├── firebase/
-    │   │   └── firebase.module.ts    # initializeApp({ projectId }), provider FIREBASE_AUTH
+    │   │   └── firebase.module.ts    # initializeApp (ADC), providery FIREBASE_APP, FIREBASE_AUTH, FIRESTORE
     │   ├── guards/
     │   │   └── firebase-auth.guard.ts# Bearer <ID token> → verifyIdToken → request.user
     │   ├── decorators/
@@ -118,43 +153,57 @@ api/
         ├── health/
         │   ├── health.module.ts
         │   └── health.controller.ts  # GET /health
-        └── me/
-            ├── me.module.ts
-            └── me.controller.ts      # GET /me
+        ├── me/
+        │   ├── me.module.ts
+        │   └── me.controller.ts      # GET /me
+        ├── storage/
+        │   ├── storage.module.ts
+        │   ├── storage.service.ts    # sesje uploadu, metadane, podpisany URL, readText/writeText, usuwanie
+        │   └── storage.paths.ts      # recordings/, stt-output/, transcripts/ dla wykładu
+        ├── transcription/
+        │   ├── transcription.module.ts
+        │   └── transcription.service.ts # Speech-to-Text v2: start (BatchRecognize), check, parseOutput
+        └── lectures/
+            ├── lectures.module.ts
+            ├── lectures.controller.ts# /lectures: POST, GET, GET :id, GET :id/audio-url, GET :id/transcript, GET :id/summary, PATCH :id, POST :id/{upload-complete,refresh,retry}, DELETE :id
+            ├── lecture-processing.service.ts # start transkrypcji (rezerwacja w transakcji) i advance przy refresh
+            ├── lectures.service.ts   # reguły: limit rozmiaru, origin sesji, własność (404)
+            ├── lectures.repository.ts# Firestore: create, get, listByOwner, update, transition (transakcja), delete
+            ├── lectures.schemas.ts   # zod: createLectureSchema, updateLectureSchema, lectureIdSchema, ALLOWED_AUDIO_TYPES
+            └── lecture.types.ts      # LectureDoc (Firestore), LectureResponse (API)
 ```
+
+Pliki obok `src/`: `.env.example` (zmienne lokalne), `env.prod.yaml` (zmienne Cloud Run).
 
 Kolejne fazy dokładają pliki w tym samym układzie:
 
 ```
 src/common/
-  config/            config.module.ts, env.schema.ts (zod)       faza 2
   logger.ts          JSON z polem severity dla Cloud Logging     faza 5
   filters/           http-exception.filter.ts                    faza 5
 src/modules/
-  lectures/          lectures.module/controller/service/repository.ts, lecture.types.ts,
-                     dto/ (create-lecture, update-lecture, lecture.response)   faza 2
-  storage/           storage.service.ts (createUploadUrl, getMetadata, readText,
-                     writeText, deletePrefix), storage.paths.ts               faza 2
-  transcription/     transcription.service.ts (start, check), stt-result.parser.ts   faza 3
-  processing/        processing.service.ts (startTranscription, advance, retry)      faza 3
   summary/           summary.service.ts, summary.prompt.ts, summary.schema.ts         faza 4
-api/Dockerfile, .dockerignore, .env.example                                           faza 0/2
 ```
 
 ## Konfiguracja (zmienne środowiskowe)
 
 | Zmienna | Przykład | Uwagi |
 |---|---|---|
-| `PORT` | `8080` | ustawia Cloud Run |
+| `NODE_ENV` | `production` | na Cloud Run; lokalnie domyślnie `development` |
+| `PORT` | `8080` | ustawia Cloud Run; lokalnie domyślnie `3000` |
 | `GCP_PROJECT_ID` | `lectora-517017` | |
-| `BUCKET` | `lectora-517017-recordings` | bucket do utworzenia w fazie 0 (decyzja 017) |
+| `BUCKET` | `lectora-517017-recordings` | bucket utworzony 2026-12-21 (decyzja 017) |
 | `CORS_ORIGINS` | `https://lectora-517017.web.app,https://lectora-517017.firebaseapp.com,http://localhost:5173` | |
 | `STT_LOCATION` | `eu` | decyzja 005 |
-| `STT_MODEL` | do ustalenia w fazie 3 | |
+| `STT_MODEL` | `chirp_3` | decyzja 023 |
+| `GEMINI_MODEL` | `gemini-helium` | decyzja 024 |
+| `GEMINI_LOCATION` | `global` | decyzja 025 (Helium tylko w `global`/`us`) |
 | `VERTEX_LOCATION` | `europe-west4` | decyzja 013 |
 | `VERTEX_MODEL` | do ustalenia w fazie 4 | |
 | `MAX_UPLOAD_BYTES` | `524288000` | 500 MB |
 | `MAX_TRANSCRIPT_CHARS` | `400000` | |
+
+`STT_*` są w schemacie od 2026-12-21. Zmienne fazy 4 (`VERTEX_*`, `MAX_TRANSCRIPT_CHARS`) dojdą razem z kodem. Każda zmienna ma wartość domyślną w `env.schema.ts`, a zła wartość zatrzymuje start z komunikatem „Niepoprawne zmienne środowiskowe”.
 
 Brak sekretów, więc Secret Manager nie jest potrzebny. Wszystkie usługi uwierzytelniają się przez ADC.
 
@@ -179,7 +228,7 @@ gcloud run deploy lectora-api \
 ```
 - `--source api` wysyła katalog do Cloud Build, który buduje obraz z `api/Dockerfile` i zapisuje go w Artifact Registry (`cloud-run-source-deploy`).
 - `api/Dockerfile`: dwa etapy na `node:24-slim` (npm 11). Pierwszy robi `npm ci`, `nest build` i `npm prune --omit=dev`, drugi uruchamia `node dist/main.js` jako użytkownik `node`.
-- `api/env.prod.yaml`: `GCP_PROJECT_ID`, `GCP_REGION`, `CORS_ORIGINS`. Bez sekretów.
+- `api/env.prod.yaml`: `GCP_PROJECT_ID`, `GCP_REGION`, `CORS_ORIGINS`, `NODE_ENV`, `BUCKET`, `MAX_UPLOAD_BYTES`. Bez sekretów. Zmienne fazy 2 trafią na Cloud Run przy najbliższym `make deploy-api`.
 - `--env-vars-file` zastępuje wszystkie zmienne usługi, więc każda nowa zmienna musi trafić do tego pliku.
 - URL usługi: `make api-url` (dziś `https://lectora-api-tus5zvzkwq-ez.a.run.app`).
 
@@ -196,4 +245,6 @@ gcloud auth application-default login \
   --impersonate-service-account=lectora-api@lectora-517017.iam.gserviceaccount.com
 cd api && cp .env.example .env && npm run start:dev
 ```
-Lokalny backend pracuje na prawdziwym Firestore, Storage i API. Żeby oddzielić dane, można użyć osobnego bucketu lub prefiksu `dev/`. Impersonacja wymaga roli `roles/iam.serviceAccountTokenCreator` dla Twojego konta na `lectora-api`.
+Lokalny backend pracuje na prawdziwym Firestore, Storage i API. Żeby oddzielić dane, można użyć osobnego bucketu lub prefiksu `dev/`. Impersonacja wymaga roli `roles/iam.serviceAccountTokenCreator` dla Twojego konta na `lectora-api` (nadana 2026-12-21). Bez `--impersonate-service-account` backend działa ze zwykłymi uprawnieniami konta dewelopera. Tak był testowany 2026-12-21, więc brakujące role `lectora-api` wyjdą dopiero na Cloud Run albo przy impersonacji.
+
+`api/.env` nie jest wymagany: wartości domyślne w `env.schema.ts` wskazują na projekt `lectora-517017`.

@@ -1,6 +1,6 @@
 # 011. Upload nagrań przez podpisane URL V4, bez kluczy
 
-Status: przyjęta, 2026-12-16
+Status: zastąpiona przez [018](018-upload-na-biezaco-resumable.md), 2026-12-16
 
 ## Kontekst
 Nagranie 90-minutowego wykładu to kilkadziesiąt MB. Przesyłanie go przez Nest obciążałoby Cloud Run (limit rozmiaru żądania 32 MiB). Plik musi trafić prosto do Cloud Storage.

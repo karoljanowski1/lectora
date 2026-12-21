@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Decyzja 014: dane czyta i zapisuje wyłącznie backend (Firebase Admin SDK omija reguły).
+// Klient (przeglądarka) nie ma bezpośredniego dostępu do Firestore.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -14,8 +14,7 @@ Docelowe role (szczegóły i kolejność w [plan.md](../plan.md)):
 |---|---|---|---|
 | — | — | weryfikacja ID tokenów Firebase nie wymaga roli | 1 |
 | `roles/datastore.user` | projekt | odczyt i zapis Firestore | 2 |
-| `roles/storage.objectAdmin` | tylko bucket nagrań | odczyt, zapis i usuwanie obiektów | 2 |
-| `roles/iam.serviceAccountTokenCreator` | samo konto `lectora-api` | `signBlob` do podpisanych URL (decyzja 011) | 2 |
+| `roles/storage.objectAdmin` | tylko bucket nagrań | odczyt, zapis i usuwanie obiektów, sesje resumable (decyzja 018) | 2 |
 | `roles/speech.client` | projekt | `BatchRecognize`, odczyt operacji | 3 |
 | `roles/aiplatform.user` | projekt | wywołania Gemini (decyzja 013) | 4 |
 

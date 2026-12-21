@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { AudioWaveformIcon, LayoutDashboardIcon, ListVideoIcon } from 'lucide-react'
+import { AudioWaveformIcon, LayoutDashboardIcon, ListVideoIcon, MicIcon } from 'lucide-react'
 
 import { NavUser } from '@/components/app/NavUser'
 import {
@@ -15,9 +15,9 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar'
 
-// /lectures jeszcze nie istnieje: pokazuje NotFoundPage (faza 2).
 const NAV_ITEMS = [
   { title: 'Dashboard', url: '/dashboard', icon: LayoutDashboardIcon },
+  { title: 'Nagrywanie', url: '/record', icon: MicIcon },
   { title: 'Nagrania', url: '/lectures', icon: ListVideoIcon },
 ]
 

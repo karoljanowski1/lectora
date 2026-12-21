@@ -8,6 +8,9 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { RegisterPage } from '@/features/auth/pages/RegisterPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { HomePage } from '@/features/landing/pages/HomePage'
+import { LecturePage } from '@/features/lectures/pages/LecturePage'
+import { LecturesPage } from '@/features/lectures/pages/LecturesPage'
+import { RecordPage } from '@/features/recording/pages/RecordPage'
 
 export const router = createBrowserRouter([
   { path: '/', element: <HomePage /> },
@@ -25,7 +28,10 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { path: '/dashboard', element: <DashboardPage /> },
-          // Ścieżki, których jeszcze nie ma (np. /lectures z menu).
+          { path: '/record', element: <RecordPage /> },
+          { path: '/lectures', element: <LecturesPage /> },
+          { path: '/lectures/:id', element: <LecturePage /> },
+          // Ścieżki, których jeszcze nie ma.
           { path: '*', element: <NotFoundPage /> },
         ],
       },
