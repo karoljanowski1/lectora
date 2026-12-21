@@ -63,7 +63,7 @@ Każda faza kończy się czymś, co działa na produkcji (Cloud Run + Hosting) i
 - [x] Dostępność modeli: w `europe-west4` i `eu` brak Helium; `gemini-helium` w `global` (decyzje 024, 025).
 - [x] Nest: `SummaryModule` (prompt, schemat zod → JSON Schema, ponowienia przy 429), `advance` (`summarizing → done`, przejęcie porzuconego podsumowania), `GET /lectures/:id/summary`, `retry` dla podsumowania.
 - [x] Web: tab „Podsumowanie” (wstęp, pojęcia, egzamin i zaliczenie), wyszukiwarka, „Kopiuj jako Markdown”.
-- [ ] `make deploy` z `GEMINI_MODEL` i `GEMINI_LOCATION`.
+- [x] `make deploy` z `GEMINI_MODEL` i `GEMINI_LOCATION`: rewizja `lectora-api-00009-v5j` (2026-12-21). Podsumowanie na produkcji w dniu wdrożenia trafiało na 429.
 - [ ] Próba na prawdziwym 90-minutowym wykładzie: czas, liczba tokenów, koszt. Wynik zapisać w README.
 
 **Gotowe, gdy:** pełny przebieg od nagrania do notatek działa bez ręcznej ingerencji.

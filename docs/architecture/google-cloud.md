@@ -34,7 +34,7 @@ Logi i metryki: Cloud Logging, Cloud Monitoring
 | Firestore | dokumenty wykładów | baza istnieje od 2026-12-07; reguły i indeks wdrożone 2026-12-21 |
 | Cloud Storage | nagrania, wyniki STT, transkrypcje | bucket utworzony 2026-12-21, CORS ustawiony. Upload z frontu sprawdzony 2026-12-21: nagranie 31,7 s z karty w Chrome (lokalny backend, ADC dewelopera), obiekt w GCS bajt w bajt równy plikowi z przeglądarki (183 408 B, `cmp`), ffmpeg dekoduje całość (Opus 48 kHz stereo) |
 | Speech-to-Text v2 | transkrypcja | działa na Cloud Run od rewizji `lectora-api-00008-8wv` (2026-12-21), `chirp_3`, `eu` |
-| Agent Platform API (dawniej Vertex AI), Gemini | podsumowanie | włączone 2026-12-21, `gemini-helium` w `global` (decyzja 025), działa lokalnie; na Cloud Run po `make deploy` |
+| Agent Platform API (dawniej Vertex AI), Gemini | podsumowanie | włączone 2026-12-21, `gemini-helium` w `global` (decyzja 025); na Cloud Run od rewizji `lectora-api-00009-v5j` (2026-12-21) |
 | Cloud Logging / Monitoring | logi Cloud Run, alerty | API włączone, alerty w fazie 5 |
 
 ---
@@ -295,6 +295,7 @@ Wyniki (2026-12-21, lokalnie, konto `lectora-api@` przez impersonację):
 | Sztuczny wykład (tekst, 1 301 tokenów wejścia) bezpośrednio przez `SummaryService` | 8,9 s, 759 tokenów wyjścia; 6 pojęć; 4 pozycje egzamin/zaliczenie z dosłownymi cytatami |
 | Pełny przebieg: syntezator mowy macOS (głos Zosia) → WebM/Opus 256 KB → upload → STT `chirp_3` → Gemini | ok. 17 s od `upload-complete` do `done`; sekcja „Egzamin i zaliczenie” z datą 26 stycznia i terminem projektu |
 | Helium w `global` w trakcie testu | 3 ponowienia (2 s, 8 s), potem `failed`, „Gemini chwilowo niedostępne (HTTP 429), spróbuj ponownie” |
+| Produkcja, rewizja `lectora-api-00009-v5j` (14:06–14:09 UTC): nagranie z syntezatora przez API na Cloud Run | upload i transkrypcja OK; podsumowanie: 4 próby (`upload-complete` i 3× `retry`), za każdym razem 3× 429 w logach (`Gemini chwilowo niedostępne, ponawiam`), status `failed` z `stage: summary`. Brak 403, więc konto `lectora-api@` na Cloud Run ma dostęp do Agent Platform; brakuje tylko wolnej mocy w `global` |
 
 ## Cloud Logging i Monitoring
 - Cloud Run zbiera stdout i stderr kontenera do Cloud Logging, bez dodatkowej konfiguracji.
