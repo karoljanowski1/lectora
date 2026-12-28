@@ -1,9 +1,9 @@
 # 026. Źródło nagrania: karta/okno albo mikrofon
 
-Status: przyjęta, 2026-12-21. Częściowo zastępuje [019](019-dzwiek-karty-bez-indexeddb.md) (jedynym źródłem był `getDisplayMedia`).
+Status: przyjęta, 2026-12-21. Uzupełnia [019](019-dzwiek-karty-bez-indexeddb.md) (dźwięk karty).
 
 ## Kontekst
-- Decyzja 019 ograniczyła nagrywanie do dźwięku karty, okna lub ekranu, bo docelowe były wykłady online.
+- Dźwięk karty, okna lub ekranu (decyzja 019) wystarcza tylko do wykładów online.
 - Użytkownik chce też nagrywać wykład na sali: tryb „albo okno, albo mikrofon”.
 - Telefony nie mają `getDisplayMedia`, więc bez mikrofonu nie nagrałyby nic.
 

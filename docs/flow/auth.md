@@ -1,64 +1,63 @@
-# Flow: logowanie (auth)
+# Flow: logowanie
 
-Decyzje: [010](../decisions/010-logowanie-email-haslo.md), [014](../decisions/014-dane-tylko-przez-backend.md), [015](../decisions/015-firebase-hosting-cors.md)
+Konta i hasła obsługuje **Firebase Authentication**. Frontend loguje użytkownika przez Firebase SDK i dostaje token, a backend przy każdym żądaniu sprawdza ten token. Własnej tabeli użytkowników ani własnych haseł nie mamy.
 
-Jedyny dostawca to **e-mail + hasło** w Firebase Auth. Frontend obsługuje konto przez Firebase SDK, a backend tylko sprawdza ID token.
+Decyzje: [010](../decisions/010-logowanie-email-haslo.md), [014](../decisions/014-dane-tylko-przez-backend.md)
 
-## Przegląd
+## Przebieg
 
 ```
-Przeglądarka (React)                Firebase Auth                 Nest (Cloud Run)
-───────────────────                 ─────────────                 ────────────────
-signInWithEmailAndPassword ───────> sprawdza hasło
-                         <───────── ID token (1 h) + refresh token
-fetch /api/...  Authorization: Bearer <ID token> ───────────────> FirebaseAuthGuard
-                                                                  verifyIdToken()
-                                                                  req.user = { uid, email }
-                         <─────────────────────────────────────── 200 / 401
+Przeglądarka (React)               Firebase Authentication          NestJS (Cloud Run)
+signInWithEmailAndPassword ──────> sprawdza hasło
+                          <─────── ID token (1 h) + refresh token
+GET /lectures
+Authorization: Bearer <ID token> ─────────────────────────────────> FirebaseAuthGuard
+                                                                    verifyIdToken(token)
+                                                                    request.user = { uid, email }
+                          <──────────────────────────────────────── 200 albo 401
 ```
 
-## Rejestracja
-1. `/register`: formularz e-mail, hasło, powtórzone hasło, walidowany schematem zod (`web/src/features/auth/schemas.ts`): poprawny e-mail, hasło min. 6 znaków (polityka Firebase), zgodne powtórzenie.
-2. `createUserWithEmailAndPassword(auth, email, password)`. Bez potwierdzania adresu e-mail.
-3. Firebase od razu loguje nowego użytkownika. `onAuthStateChanged` ustawia stan w `AuthProvider` i następuje przekierowanie na `/dashboard`.
-4. Backend nie robi nic przy rejestracji, bo nie ma tabeli użytkowników. Pierwsze żądanie do API z tym tokenem po prostu działa.
+## Usługi Google
 
-Błędy do pokazania po polsku: `auth/email-already-in-use`, `auth/invalid-email`, `auth/weak-password`.
+| Usługa | Co robi |
+|---|---|
+| Firebase Authentication | przechowuje konta, sprawdza hasła, wydaje tokeny |
+| Identity Toolkit API (`identitytoolkit.googleapis.com`) | rejestracja i logowanie; woła je Firebase SDK |
+| Secure Token API (`securetoken.googleapis.com`) | wymiana refresh tokenu na nowy ID token |
 
-## Logowanie
-1. `/login`: formularz walidowany zod (poprawny e-mail, niepuste hasło), potem `signInWithEmailAndPassword(auth, email, password)` i przejście na `/dashboard` (albo stronę, z której przekierował `RequireAuth`).
-2. Błędy: `auth/invalid-credential` („Nieprawidłowy e-mail lub hasło”) i `auth/too-many-requests` (blokada przez Firebase po wielu próbach).
-3. Sesja jest zapamiętana w IndexedDB przeglądarki (`browserLocalPersistence`, domyślne), więc po odświeżeniu strony użytkownik zostaje zalogowany.
+Konfiguracja w projekcie `lectora-517017`:
+- jedyna metoda logowania to **e-mail + hasło**; MFA wyłączone, adresu e-mail nie potwierdzamy;
+- dozwolone domeny (authorized domains): `localhost`, `lectora-517017.web.app`, `lectora-517017.firebaseapp.com`;
+- ochrona adresów e-mail (email enumeration protection) włączona: przy złym logowaniu Firebase nie zdradza, czy konto istnieje.
 
-Funkcji „zapomniałem hasła” nie ma (świadomie poza zakresem).
+**ID token** to JWT podpisany przez Google, ważny godzinę. Zawiera `uid` użytkownika, jego e-mail i `aud = lectora-517017`, czyli projekt, dla którego został wydany.
 
-## Wylogowanie
-„Wyloguj” w menu użytkownika w sidebarze woła `signOut(auth)`. `RequireAuth` widzi brak użytkownika i przekierowuje na `/login`.
+## Frontend
 
-## Wywołania API
-- `api()` z `web/src/lib/api.ts` przed każdym żądaniem bierze `await auth.currentUser.getIdToken()`. SDK zwraca token z pamięci albo odświeża go, gdy wygasa za mniej niż 5 minut.
-- Przy odpowiedzi `401` klient raz ponawia żądanie z `getIdToken(true)` (wymuszone odświeżenie). Jeśli dalej jest `401`, wylogowuje użytkownika.
+Pliki: `web/src/lib/firebase.ts`, `web/src/lib/api.ts`, `web/src/features/auth/`
 
-## Backend: `FirebaseAuthGuard`
-Guard jest globalny (`APP_GUARD`). Wyjątki oznaczamy dekoratorem `@Public()` (tylko `GET /health`).
+1. **Rejestracja** (`/register`): zod sprawdza e-mail, hasło (min. 6 znaków) i jego powtórzenie, potem `createUserWithEmailAndPassword`. Firebase od razu loguje nowe konto.
+2. **Logowanie** (`/login`): `signInWithEmailAndPassword`, potem powrót na stronę, z której użytkownik został odesłany, albo na `/dashboard`.
+3. **Stan sesji**: `AuthProvider` słucha `onAuthStateChanged` i udostępnia `{ user, loading }`. SDK trzyma sesję w IndexedDB, więc odświeżenie strony nie wylogowuje.
+4. **Ochrona tras**: `RequireAuth` odsyła niezalogowanych na `/login`, a `GuestOnly` odsyła zalogowanych z `/login` i `/register`. Oba czekają na `loading`, dzięki czemu po odświeżeniu nie miga ekran logowania.
+5. **Wywołania API**: funkcja `api()` dokleja nagłówek `Authorization: Bearer <ID token>`. Token bierze z `getIdToken()`, który sam go odświeża przed wygaśnięciem. Przy odpowiedzi `401` ponawia żądanie raz z nowym tokenem, a gdy to nie pomoże, wylogowuje.
+6. **Wylogowanie**: `signOut(auth)` z menu użytkownika.
+
+Kody błędów Firebase (np. `auth/invalid-credential`, `auth/too-many-requests`) zamienia na polskie komunikaty `errors.ts`.
+
+## Backend
+
+Plik: `api/src/common/guards/firebase-auth.guard.ts`
+
+`FirebaseAuthGuard` jest globalny, więc chroni każdy endpoint. Wyjątkiem jest `GET /health` z dekoratorem `@Public()`.
 
 1. Brak nagłówka `Authorization: Bearer …` → `401`.
-2. `firebaseAuth.verifyIdToken(token)` sprawdza podpis (publiczne klucze Google, cache w SDK), `aud = lectora-517017`, `iss`, `exp`.
-3. Błąd weryfikacji → `401` bez szczegółów w odpowiedzi. Szczegóły trafiają do logów (`severity: WARNING`).
-4. Sukces → `request.user = { uid, email }`. W kontrolerach dostępny przez `@CurrentUser()`.
+2. `verifyIdToken(token)` z `firebase-admin` sprawdza podpis kluczami publicznymi Google, termin ważności i projekt (`aud`).
+3. Zły token → `401`, a szczegóły trafiają tylko do logów.
+4. Dobry token → `request.user = { uid, email }`, dostępne w kontrolerach przez `@CurrentUser()`.
 
-Uwagi:
-- `verifyIdToken` nie potrzebuje żadnej roli IAM, więc w fazie 1 konto `lectora-api` jest bez ról.
-- `firebase-admin` inicjalizujemy przez `initializeApp({ projectId: 'lectora-517017' })` bez kluczy. Na Cloud Run poświadczenia pochodzą z metadanych (ADC).
-- Autoryzacja (czy wykład należy do użytkownika) **nie** jest w guardzie, tylko w `LecturesService` (patrz [record.md](record.md)).
+Weryfikacja nie wymaga żadnej roli IAM ani klucza, bo klucze publiczne Google są jawne.
 
-## Endpoint kontrolny
-`GET /me` → `{ uid, email }`. Służy do sprawdzenia całego łańcucha w fazie 1 i do demo.
+Guard sprawdza, **kim** jest użytkownik. To, czy wykład należy do niego, sprawdza `LecturesService`: porównuje `ownerUid` dokumentu z `uid`. Cudzy wykład daje `404`, a nie `403`, żeby nie zdradzać, że istnieje.
 
-## Konfiguracja Firebase (jednorazowo)
-- Authentication → Sign-in method: włączony tylko „Email/Password”, „Email link” wyłączony.
-- Authentication → Settings → Authorized domains: `localhost`, `lectora-517017.web.app`, `lectora-517017.firebaseapp.com`.
-- Konfiguracja aplikacji web `lectora-web` (`apiKey`, `authDomain`, `projectId`, `appId`) trafia do `web/.env.local` jako `VITE_FIREBASE_*` (`firebase apps:sdkconfig WEB`). Te wartości nie są tajne, ale plik jest w `.gitignore`.
-
-## Sprawdzenie ręczne
-`curl -H "Authorization: Bearer $(token)" $API/me`. Token można wyciągnąć w konsoli przeglądarki przez `await auth.currentUser.getIdToken()`.
+`GET /me` zwraca `{ uid, email }`. Pokazuje, że cały łańcuch działa, i korzysta z niego dashboard.

@@ -1,9 +1,9 @@
 # 025. Gemini Helium w lokalizacji `global`
 
-Status: przyjęta, 2026-12-21. Częściowo zastępuje [024](024-podsumowanie-gemini-helium.md) (lokalizacja `us`).
+Status: przyjęta, 2026-12-21. Uzupełnia [024](024-podsumowanie-gemini-helium.md) (wybór modelu).
 
 ## Kontekst
-- Decyzja 024 wybrała Helium w `us` jako jedyną kombinację, która odpowiadała. Później `us` też zwracał 429.
+- W teście modeli (024) Helium odpowiadał tylko w `us` i `global`, a później oba bywały przeciążone (429).
 - Ponowny test Helium w UE (2026-12-21, ok. 14:00 UTC):
 
 | Lokalizacja | Endpoint | Wynik |

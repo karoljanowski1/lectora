@@ -7,7 +7,7 @@ Status: przyjęta, 2026-12-16
 
 ## Decyzja
 Przetwarzanie posuwa się do przodu tylko w ramach żądań HTTP:
-1. `POST /lectures/:id/upload-complete` uruchamia `BatchRecognize` i zapisuje nazwę operacji w Firestore (`status = transcribing`). Odpowiada od razu.
+1. `POST /lectures/:id/upload-complete` uruchamia `BatchRecognize` i zapisuje nazwę operacji w Firestore (`status = transcribing`). Nie czeka na wynik, tylko na start operacji.
 2. Frontend co ~10 s woła `POST /lectures/:id/refresh`. Nest sprawdza stan operacji:
    - operacja trwa, więc nic się nie zmienia,
    - operacja zakończona sukcesem, więc Nest zapisuje transkrypcję, przechodzi do `summarizing` i w tym samym żądaniu wywołuje Gemini, a potem ustawia `done`,

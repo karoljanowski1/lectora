@@ -1,6 +1,6 @@
 # 007. Firebase w tym samym projekcie co GCP
 
-Status: przyjęta (decyzja z wcześniejszych notatek; kontekst i konsekwencje odtworzone)
+Status: przyjęta
 
 ## Kontekst
 Firebase można dodać do istniejącego projektu GCP albo utworzyć osobny projekt.

@@ -1,9 +1,9 @@
 # 021. Wysyłka paczek przez fetch (GCS 308 widoczny z JS)
 
-Status: przyjęta, 2026-12-21. Zamyka pytanie otwarte w [018](018-upload-na-biezaco-resumable.md).
+Status: przyjęta, 2026-12-21. Uzupełnia [018](018-upload-na-biezaco-resumable.md).
 
 ## Kontekst
-W sesji resumable GCS odpowiada na każdą niekońcową paczkę kodem `308 Resume Incomplete` z nagłówkiem `Range`. Decyzja 018 zostawiła do sprawdzenia dwie rzeczy:
+W sesji resumable GCS odpowiada na każdą niekońcową paczkę kodem `308 Resume Incomplete` z nagłówkiem `Range`. Trzeba było sprawdzić dwie rzeczy:
 - czy `fetch` potraktuje `308` jak przekierowanie (GCS nie wysyła `Location`),
 - czy przeglądarka pozwoli odczytać nagłówek `Range` (CORS).
 
@@ -24,7 +24,7 @@ Chrome, strona `http://localhost:5173` (zalogowany użytkownik), lokalny backend
 
 ## Konsekwencje
 - Jeden styl kodu sieciowego we froncie (`fetch`, `AbortController`).
-- `fetch` nie daje postępu wysyłania pojedynczego żądania. Przy paczkach po 256 KiB postęp liczymy z potwierdzonego `offset`, więc to nie przeszkadza. Przy uploadzie pliku paczki po 8 MiB dadzą postęp co 8 MiB.
+- `fetch` nie daje postępu wysyłania pojedynczego żądania. Przy paczkach po 256 KiB postęp liczymy z potwierdzonego `offset`, więc to nie przeszkadza. 
 
 ## Odrzucone alternatywy
 - `XMLHttpRequest`: niepotrzebny, skoro `fetch` widzi `308` i `Range`.

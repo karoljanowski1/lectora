@@ -1,6 +1,6 @@
 # 022. Odsłuch nagrania przez podpisany URL V4 (signBlob, bez klucza)
 
-Status: przyjęta, 2026-12-21. Potwierdzona tego samego dnia po porównaniu ze streamingiem przez backend (niżej, w odrzuconych alternatywach).
+Status: przyjęta, 2026-12-21
 
 ## Kontekst
 Strona `/lectures/:id` ma odtwarzać nagranie z bucketu `lectora-517017-recordings`. Bucket jest prywatny: public access prevention i dostęp tylko przez IAM (decyzja 017). Przeglądarka nie ma uprawnień GCP, a `<audio src>` nie wyśle nagłówka `Authorization` z tokenem Firebase.
@@ -11,7 +11,7 @@ Strona `/lectures/:id` ma odtwarzać nagranie z bucketu `lectora-517017-recordin
 - Adres trafia tylko do odpowiedzi. Nie jest logowany ani zapisywany w Firestore.
 - Lista (`GET /lectures`) nie podpisuje adresów. Podpis powstaje dopiero po wejściu w nagranie.
 - **Podpis bez klucza JSON.** `lectora-api` nie ma klucza prywatnego (decyzja 006), więc `@google-cloud/storage` podpisuje przez **IAM Credentials API**, metodą `projects.serviceAccounts.signBlob`. Wymaga to uprawnienia `iam.serviceAccounts.signBlob` na koncie, którym podpisujemy:
-  - na Cloud Run: `lectora-api@` musi mieć `roles/iam.serviceAccountTokenCreator` **na sobie samym** (do nadania przed `make deploy`);
+  - na Cloud Run: `lectora-api@` musi mieć `roles/iam.serviceAccountTokenCreator` **na sobie samym**;
   - lokalnie: ADC z impersonacją `lectora-api@`. Konto dewelopera ma już `roles/iam.serviceAccountTokenCreator` na `lectora-api@`.
 - Front odtwarza zwykłym `<audio src={url}>` bez `crossOrigin`. Żądanie mediów idzie w trybie no-cors, więc CORS bucketu (tylko `PUT`) nie trzeba zmieniać. Przewijanie działa przez nagłówek `Range`, który obsługuje sam GCS.
 - Gdy adres wygaśnie przy otwartej stronie, a odtwarzacz zgłosi błąd, front pobiera nowy adres.
