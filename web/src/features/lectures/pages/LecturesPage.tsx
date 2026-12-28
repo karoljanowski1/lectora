@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { FileAudioIcon, Loader2Icon, MonitorUpIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
+import { FileAudioIcon, MonitorUpIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { deleteLecture, listLectures, type Lecture } from '@/features/lectures/api'
+import { listLectures, type Lecture } from '@/features/lectures/api'
+import { DeleteLectureDialog } from '@/features/lectures/components/DeleteLectureDialog'
 import { LectureStatusBadge } from '@/features/lectures/components/LectureMeta'
 import { formatDate, formatMegabytes, formatName } from '@/features/lectures/format'
+import { useLecturePolling } from '@/features/lectures/useLecturePolling'
 
 // /lectures: lista wykładów użytkownika z GET /lectures (Firestore, 50 najnowszych).
+// Wiersze w trakcie przetwarzania same odświeżają status (useLecturePolling).
 
 type ListState =
   | { status: 'loading' }
@@ -41,6 +44,14 @@ export function LecturesPage() {
   const removeFromList = useCallback((id: string) => {
     setState((prev) =>
       prev.status === 'ok' ? { status: 'ok', lectures: prev.lectures.filter((l) => l.id !== id) } : prev,
+    )
+  }, [])
+
+  const updateInList = useCallback((lecture: Lecture) => {
+    setState((prev) =>
+      prev.status === 'ok'
+        ? { status: 'ok', lectures: prev.lectures.map((l) => (l.id === lecture.id ? lecture : l)) }
+        : prev,
     )
   }, [])
 
@@ -91,7 +102,7 @@ export function LecturesPage() {
         <ul className="flex flex-col gap-3">
           {state.lectures.map((lecture) => (
             <li key={lecture.id}>
-              <LectureRow lecture={lecture} onDeleted={removeFromList} />
+              <LectureRow lecture={lecture} onUpdated={updateInList} onDeleted={removeFromList} />
             </li>
           ))}
         </ul>
@@ -100,23 +111,16 @@ export function LecturesPage() {
   )
 }
 
-function LectureRow({ lecture, onDeleted }: { lecture: Lecture; onDeleted: (id: string) => void }) {
-  const [confirming, setConfirming] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const remove = async () => {
-    setDeleting(true)
-    setError(null)
-    try {
-      await deleteLecture(lecture.id)
-      onDeleted(lecture.id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Nie udało się usunąć')
-      setDeleting(false)
-      setConfirming(false)
-    }
-  }
+function LectureRow({
+  lecture,
+  onUpdated,
+  onDeleted,
+}: {
+  lecture: Lecture
+  onUpdated: (lecture: Lecture) => void
+  onDeleted: (id: string) => void
+}) {
+  useLecturePolling(lecture, onUpdated, onDeleted)
 
   return (
     <Card className="relative py-4 transition-colors hover:bg-muted/40">
@@ -141,30 +145,12 @@ function LectureRow({ lecture, onDeleted }: { lecture: Lecture; onDeleted: (id: 
             {lecture.audio.sizeBytes !== null && ` · ${formatMegabytes(lecture.audio.sizeBytes)}`}
             {` · ${formatName(lecture.audio.contentType)}`}
           </span>
-          {error && <span className="relative z-10 text-sm text-destructive">{error}</span>}
         </div>
-        {confirming ? (
-          <div className="relative z-10 flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">Usunąć nagranie?</span>
-            <Button variant="ghost" size="sm" onClick={() => setConfirming(false)} disabled={deleting}>
-              Anuluj
-            </Button>
-            <Button variant="destructive" size="sm" className="gap-2" onClick={() => void remove()} disabled={deleting}>
-              {deleting && <Loader2Icon className="size-4 animate-spin" />}
-              Usuń
-            </Button>
-          </div>
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="relative z-10"
-            aria-label={`Usuń „${lecture.title}”`}
-            onClick={() => setConfirming(true)}
-          >
+        <DeleteLectureDialog lecture={lecture} onDeleted={onDeleted}>
+          <Button variant="ghost" size="icon" className="relative z-10" aria-label={`Usuń „${lecture.title}”`}>
             <Trash2Icon className="size-4" />
           </Button>
-        )}
+        </DeleteLectureDialog>
       </CardContent>
     </Card>
   )

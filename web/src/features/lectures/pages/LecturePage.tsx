@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { ArrowLeftIcon, AudioLinesIcon, DownloadIcon, FileTextIcon, PauseIcon, PlayIcon, SparklesIcon } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ArrowLeftIcon, AudioLinesIcon, DownloadIcon, FileTextIcon, PauseIcon, PlayIcon, SparklesIcon, Trash2Icon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ApiError } from '@/lib/api'
-import { getAudioUrl, getLecture, refreshLecture, type AudioUrl, type Lecture } from '@/features/lectures/api'
+import { getAudioUrl, getLecture, type AudioUrl, type Lecture } from '@/features/lectures/api'
+import { DeleteLectureDialog } from '@/features/lectures/components/DeleteLectureDialog'
 import { LectureHeader } from '@/features/lectures/components/LectureHeader'
 import { SummaryTab } from '@/features/lectures/components/SummaryTab'
 import { TranscriptTab } from '@/features/lectures/components/TranscriptTab'
 import { formatMegabytes, formatName, formatTime } from '@/features/lectures/format'
+import { useLecturePolling } from '@/features/lectures/useLecturePolling'
 import {
   RecordingPlayer,
   type PlaybackState,
@@ -21,8 +23,6 @@ import {
 // /lectures/:id: dane wykładu z GET /lectures/:id i odsłuch prosto z Cloud Storage
 // przez podpisany URL z GET /lectures/:id/audio-url (decyzja 022), transkrypcja z polling
 // statusu (decyzje 012 i 023), a po niej podsumowanie Gemini (decyzja 024).
-
-const isProcessing = (lecture: Lecture) => lecture.status === 'transcribing' || lecture.status === 'summarizing'
 
 type LectureState =
   | { status: 'loading' }
@@ -36,8 +36,6 @@ type AudioState =
   | { status: 'ok'; audio: AudioUrl }
   | { status: 'error'; message: string }
 
-const POLL_MS = 10_000
-
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Nieznany błąd')
 
 export function LecturePage() {
@@ -47,6 +45,7 @@ export function LecturePage() {
 }
 
 function LectureView({ id }: { id: string }) {
+  const navigate = useNavigate()
   const [state, setState] = useState<LectureState>({ status: 'loading' })
   const [audio, setAudio] = useState<AudioState>({ status: 'idle' })
   const [tab, setTab] = useState('transcript')
@@ -76,38 +75,10 @@ function LectureView({ id }: { id: string }) {
   }, [id])
 
   const uploaded = state.status === 'ok' && state.lecture.audio.uploaded
-  const processing = state.status === 'ok' && isProcessing(state.lecture)
 
   const setLecture = useCallback((lecture: Lecture) => setState({ status: 'ok', lecture }), [])
-
-  // Polling (decyzja 012): co 10 s POST /refresh, dopóki trwa transkrypcja albo podsumowanie. Pętla setTimeout,
-  // żeby kolejne żądanie szło dopiero po odpowiedzi na poprzednie.
-  useEffect(() => {
-    if (!processing) return
-    let cancelled = false
-    let timer: ReturnType<typeof setTimeout>
-    const tick = (delay: number) => {
-      timer = setTimeout(() => {
-        refreshLecture(id)
-          .then((lecture) => {
-            if (cancelled) return
-            setState({ status: 'ok', lecture })
-            if (isProcessing(lecture)) tick(POLL_MS)
-          })
-          .catch((error: unknown) => {
-            if (cancelled) return
-            // Wykład usunięty (np. w innej karcie): koniec. Inny błąd: próbujemy rzadziej, do 1 min.
-            if (error instanceof ApiError && error.status === 404) setState({ status: 'not-found' })
-            else tick(Math.min(delay * 2, 60_000))
-          })
-      }, delay)
-    }
-    tick(POLL_MS)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [id, processing])
+  const setNotFound = useCallback(() => setState({ status: 'not-found' }), [])
+  useLecturePolling(state.status === 'ok' ? state.lecture : null, setLecture, setNotFound)
 
   const loadAudio = useCallback(() => {
     setAudio({ status: 'loading' })
@@ -170,12 +141,22 @@ function LectureView({ id }: { id: string }) {
 
   return (
     <>
-      <BackLink />
+      <div className="flex items-center justify-between gap-2">
+        <BackLink />
+        {/* replace: „Wstecz” nie wraca na stronę usuniętego wykładu. */}
+        <DeleteLectureDialog lecture={lecture} onDeleted={() => void navigate('/lectures', { replace: true })}>
+          <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-destructive">
+            <Trash2Icon className="size-4" />
+            Usuń
+          </Button>
+        </DeleteLectureDialog>
+      </div>
       <LectureHeader lecture={lecture} onChange={setLecture} />
 
       {/* forceMount: przełączenie tabu nie zatrzymuje odtwarzania ani nie kasuje wyszukiwania. */}
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
-        <TabsList>
+        {/* Na wąskim ekranie same etykiety: z ikonami pasek nie mieści się na szerokość. */}
+        <TabsList className="max-[420px]:[&_svg]:hidden max-[420px]:[&>button]:px-1">
           <TabsTrigger value="recording">
             <AudioLinesIcon />
             Nagranie

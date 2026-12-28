@@ -42,7 +42,7 @@ Każdy folder w `features/` ma własne strony (`pages/`) i komponenty. Zapytania
 
 - **`api()`** z `lib/api.ts` to jedyna droga do backendu. Dokleja token, przy `401` odświeża go i ponawia żądanie, a błędy zamienia na komunikaty.
 - **Lista i szczegóły** pobierane są zwykłym `useEffect`, bez dodatkowej biblioteki do danych.
-- **Status na stronie wykładu** odświeża pętla: co 10 s `POST /lectures/:id/refresh`, dopóki trwa transkrypcja albo podsumowanie. Następne żądanie wychodzi dopiero po odpowiedzi na poprzednie. Lista statusów sama nie odświeża.
+- **Status na stronie wykładu i na liście nagrań** odświeża wspólny hook `useLecturePolling`: co 10 s `POST /lectures/:id/refresh`, dopóki trwa transkrypcja albo podsumowanie. Następne żądanie wychodzi dopiero po odpowiedzi na poprzednie. Na liście każdy przetwarzany wykład ma własną pętlę, więc długie podsumowanie jednego nie wstrzymuje pozostałych.
 - **Audio** omija API: `PUT` prosto do Cloud Storage i `<audio>` prosto z Cloud Storage.
 
 ## Najważniejsze części
@@ -53,7 +53,10 @@ Każdy folder w `features/` ma własne strony (`pages/`) i komponenty. Zapytania
 | `recording/recorder.ts`, `useRecorder.ts` | nagrywanie | [record](../flow/record.md) |
 | `recording/upload.ts`, `lectureUpload.ts` | wysyłka paczek | [upload](../flow/upload.md) |
 | `recording/components/RecordingPlayer.tsx` | odtwarzacz | [listen](../flow/listen.md) |
-| `lectures/pages/LecturePage.tsx` | strona wykładu: taby, odświeżanie, mini odtwarzacz | |
+| `lectures/pages/LecturePage.tsx` | strona wykładu: taby, mini odtwarzacz | |
+| `lectures/pages/LecturesPage.tsx` | lista nagrań | |
+| `lectures/useLecturePolling.ts` | odświeżanie statusu, wspólne dla listy i strony wykładu | [transcript](../flow/transcript.md) |
+| `lectures/components/DeleteLectureDialog.tsx` | potwierdzenie usunięcia, wspólne dla listy i strony wykładu | |
 | `lectures/components/TranscriptTab.tsx` | transkrypcja ze znacznikami czasu | [transcript](../flow/transcript.md) |
 | `lectures/components/SummaryTab.tsx` | podsumowanie | [summary](../flow/summary.md) |
 | `lectures/components/SearchableText.tsx` | wyszukiwarka w tekście, wspólna dla obu tabów | |

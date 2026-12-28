@@ -51,7 +51,7 @@ Szczegóły: [flow/auth.md](../flow/auth.md)
 ## Firebase Hosting
 
 - **Po co:** serwuje zbudowany frontend (`web/dist`) z CDN, przez HTTPS. Adres: https://lectora-517017.web.app
-- **Konfiguracja** (`firebase.json`): każda ścieżka prowadzi do `/index.html`, bo trasy obsługuje React Router. Pliki z `/assets/` są w cache przez rok, bo ich nazwy zmieniają się z każdą wersją. Sama strona jest w cache do godziny, więc tyle może trwać, zanim ktoś zobaczy nową wersję ([TODO](../TODO.md)).
+- **Konfiguracja** (`firebase.json`): każda ścieżka prowadzi do `/index.html`, bo trasy obsługuje React Router. Pliki z `/assets/` są w cache przez rok, bo ich nazwy zmieniają się z każdą wersją. Sama strona (`/index.html` i ścieżki bez kropki, czyli `/` i trasy aplikacji) ma `no-cache`: przeglądarka za każdym razem pyta o aktualną wersję, więc wdrożenie widać od razu po odświeżeniu. Reguła dopasowuje ścieżki, bo Hosting dobiera nagłówki według adresu z żądania, a nie według pliku po przekierowaniu.
 - **Dostęp:** publiczny odczyt. Wdraża właściciel projektu.
 - **Kod:** żaden. Frontend woła API bezpośrednio pod adresem Cloud Run, bo przekierowanie przez Hosting ma limit 60 s ([015](../decisions/015-firebase-hosting-cors.md)).
 

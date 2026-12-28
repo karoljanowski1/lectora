@@ -24,7 +24,7 @@ Nagranie z karty Chrome: WebM/Opus, 31,6 s, 183 408 B. `BatchRecognize` w `eu` (
 ## Konsekwencje
 - **Czas:** przetwarzanie wsadowe ma zmienne opóźnienie. Test modeli czekał ok. 6 minut, a przebiegi w aplikacji od 26 s do ok. 75 s dla krótkich nagrań.
 - Koszt: rozliczane jest audio, nie czas oczekiwania.
-- Gdy nikt nie otworzy strony wykładu, status zostaje `transcribing`, a wynik czeka w buckecie (decyzja 012).
+- Gdy nikt nie otworzy strony wykładu ani listy nagrań, status zostaje `transcribing`, a wynik czeka w buckecie (decyzja 012).
 
 ## Odrzucone alternatywy
 - `chirp_2`, `long`: niedostępne lub odrzucone w `eu` (test wyżej).
