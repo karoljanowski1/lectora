@@ -55,7 +55,8 @@ Każda faza kończy się czymś, co działa na produkcji (Cloud Run + Hosting) i
 - [ ] Sprawdzić na prawdziwym pliku WebM/Opus (zrobione 2026-12-21) i M4A, czy `autoDecodingConfig` działa (decyzja 016). Jeśli nie, dodać ffmpeg i napisać nową decyzję.
 - [x] Web: polling `refresh` co 10 s na `/lectures/:id`, status na liście, karta „Transkrypcja” z przyciskiem „Transkrybuj” / „Spróbuj ponownie”.
 - [x] Ręczne sprawdzenie parsera na prawdziwym wyniku STT (6 minut wykładu, 2026-12-28).
-- [x] Akapity i znaczniki czasu, `POST /retranscribe`, przewijanie nagrania z transkrypcji (decyzja 027), podział nagrań ponad 19 minut (decyzja 028). Na produkcji brakuje `make deploy`.
+- [x] Akapity i znaczniki czasu, `POST /retranscribe`, przewijanie nagrania z transkrypcji (decyzja 027), podział nagrań ponad 19 minut (decyzja 028). Wdrożone 2026-12-28: rewizja `lectora-api-00010-6wp`, w obrazie ffmpeg 5.1.9 z Debiana 12.
+- [ ] Na produkcji: nagranie ponad 19 minut (w logach „Nagranie podzielone”).
 
 **Gotowe, gdy:** 1-minutowe nagranie kończy się czytelną polską transkrypcją w UI.
 
