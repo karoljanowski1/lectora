@@ -1,6 +1,6 @@
 # 023. Transkrypcja: model `chirp_3` w `eu`, a do fazy 4 koniec w statusie `done`
 
-Status: przyjęta, 2026-12-21; częściowo zastąpiona przez [024](024-podsumowanie-gemini-helium.md) (od fazy 4 po transkrypcji jest `summarizing`). Uzupełnia [005](005-speech-to-text-eu.md) (wybór modelu) i [012](012-przetwarzanie-sterowane-zadaniami.md) (cykl życia bez podsumowania).
+Status: przyjęta, 2026-12-21; częściowo zastąpiona przez [024](024-podsumowanie-gemini-helium.md) (od fazy 4 po transkrypcji jest `summarizing`) i [027](027-akapity-i-znaczniki-czasu.md) (akapity z czasem). Uzupełnia [005](005-speech-to-text-eu.md) (wybór modelu) i [012](012-przetwarzanie-sterowane-zadaniami.md) (cykl życia bez podsumowania).
 
 ## Kontekst
 - Decyzja 005 zostawiła do sprawdzenia, który model Speech-to-Text v2 działa w lokalizacji `eu` dla `pl-PL` w `BatchRecognize`.
@@ -21,7 +21,7 @@ Pierwsza próba skończyła się `PERMISSION_DENIED` (`speech.recognizers.recogn
 - **Model `chirp_3`** (zmienna `STT_MODEL`, lokalizacja `STT_LOCATION=eu`). WebM/Opus z `MediaRecorder` dekoduje się przez `autoDecodingConfig` bez ffmpeg, mimo braku długości w nagłówku.
 - ~~**Do fazy 4 udana transkrypcja kończy się w statusie `done`.**~~ Od 2026-12-21 (decyzja 024) po transkrypcji jest `summarizing`, a `done` dopiero po podsumowaniu. Faza 4 wstawi `summarizing` między `transcribing` a `done`. Do tego czasu `done` bez `summary` znaczy „transkrypcja gotowa, podsumowania jeszcze nie ma” (UI: „Transkrypcja gotowa”).
 - Transkrypcja startuje w tym samym żądaniu co `POST /lectures/:id/upload-complete`, czyli od razu po zakończeniu nagrania. Endpoint jest idempotentny: gdy transkrypcja już trwa, zwraca aktualny stan (front ponawia to wywołanie).
-- Wynik `BatchRecognize` trafia do `stt-output/{uid}/{id}/` (`gcsOutputConfig`), a sklejony tekst do `transcripts/{uid}/{id}.txt`. `GET /lectures/:id/transcript` zwraca `{ text }` (JSON zamiast `text/plain` z planu: jeden klient `api()` we froncie).
+- Wynik `BatchRecognize` trafia do `stt-output/{uid}/{id}/` (`gcsOutputConfig`), a sklejony tekst do `transcripts/{uid}/{id}.txt`. ~~`GET /lectures/:id/transcript` zwraca `{ text }`~~ (od decyzji 027 `{ text, segments }`; JSON zamiast `text/plain` z planu: jeden klient `api()` we froncie).
 - `POST /lectures/:id/retry` uruchamia transkrypcję po błędzie albo dla nagrań wysłanych przed tą zmianą (`created` z potwierdzonym uploadem).
 
 ## Konsekwencje

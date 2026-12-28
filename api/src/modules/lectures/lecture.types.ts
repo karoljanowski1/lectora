@@ -8,6 +8,23 @@ import type { LectureSummary } from '../summary/summary.schema.js';
  */
 export type LectureStatus = 'created' | 'transcribing' | 'summarizing' | 'done' | 'failed';
 
+export type TranscriptionInfo = {
+  /** Brak = start zarezerwowany, BatchRecognize jeszcze nie odpowiedział (chwila). */
+  operationName?: string;
+  /** Wszystkie operacje, gdy części jest więcej niż 5 (decyzja 028); `operationName` to pierwsza. */
+  operationNames?: string[];
+  startedAt: Timestamp;
+  /** Części dłuższego nagrania wysłane do STT (decyzja 028). Brak = cały plik `audio.path`. */
+  parts?: Array<{ path: string; start: number }>;
+  finishedAt?: Timestamp;
+  transcriptPath?: string;
+  /** Akapity z czasem (`transcripts/{uid}/{id}.segments.json`). Brak = transkrypcja sprzed decyzji 027. */
+  segmentsPath?: string;
+  charCount?: number;
+  /** Poprzednia gotowa transkrypcja, tylko w trakcie ponownej (decyzja 027): wraca przy błędzie. */
+  previous?: Omit<TranscriptionInfo, 'previous'>;
+};
+
 /** Dokument `lectures/{id}` w Firestore. Klient go nie widzi (reguły blokują, decyzja 014). */
 export type LectureDoc = {
   ownerUid: string;
@@ -25,14 +42,7 @@ export type LectureDoc = {
     uploadedAt?: Timestamp;
   };
   /** Speech-to-Text v2 (BatchRecognize). Tekst leży w buckecie, nie w dokumencie (limit 1 MiB). */
-  transcription?: {
-    /** Brak = start zarezerwowany, BatchRecognize jeszcze nie odpowiedział (chwila). */
-    operationName?: string;
-    startedAt: Timestamp;
-    finishedAt?: Timestamp;
-    transcriptPath?: string;
-    charCount?: number;
-  };
+  transcription?: TranscriptionInfo;
   /** Podsumowanie Gemini (decyzja 024). Kilka KB, więc w dokumencie, nie w buckecie. */
   summary?: {
     startedAt: Timestamp;
@@ -56,7 +66,13 @@ export type LectureResponse = {
   subject: string | null;
   status: LectureStatus;
   audio: { contentType: string; sizeBytes: number | null; uploaded: boolean };
-  transcription: { startedAt: string; finishedAt: string | null; charCount: number | null } | null;
+  transcription: {
+    startedAt: string;
+    finishedAt: string | null;
+    charCount: number | null;
+    /** Czy transkrypcja ma akapity ze znacznikami czasu (decyzja 027). */
+    hasTimestamps: boolean;
+  } | null;
   /** Stan podsumowania; samą treść zwraca `GET /lectures/:id/summary`. */
   summary: { startedAt: string; finishedAt: string | null; model: string | null } | null;
   error: { stage: 'transcription' | 'summary'; message: string } | null;
@@ -80,6 +96,7 @@ export function toLectureResponse(id: string, doc: LectureDoc): LectureResponse 
           startedAt: doc.transcription.startedAt.toDate().toISOString(),
           finishedAt: doc.transcription.finishedAt?.toDate().toISOString() ?? null,
           charCount: doc.transcription.charCount ?? null,
+          hasTimestamps: doc.transcription.segmentsPath !== undefined,
         }
       : null,
     summary: doc.summary

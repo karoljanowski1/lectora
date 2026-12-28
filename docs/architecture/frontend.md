@@ -53,11 +53,11 @@ Gotowe (2026-12-21):
   - nagłówek `LectureHeader`: tytuł z ołówkiem, przedmiot jako znacznik („Dodaj przedmiot”, gdy pusty), data, status. Edycja w miejscu (`PATCH /lectures/:id`): Enter zapisuje, Escape anuluje, pusty przedmiot go usuwa;
   - taby (shadcn `Tabs`): **Nagranie** (`RecordingPlayer` z podpisanym adresem GCS, decyzja 022; po wygaśnięciu adresu pobiera nowy), **Transkrypcja** (domyślny), **Podsumowanie** (`SummaryTab`, decyzja 024);
   - polling `POST /lectures/:id/refresh` co 10 s, dopóki status to `transcribing` albo `summarizing` (przy błędzie rzadziej, do 1 min; `404` kończy).
-- `TranscriptTab`: stan transkrypcji (w toku, błąd z „Spróbuj ponownie”, „Transkrybuj” dla nagrań sprzed fazy 3), a gotowy tekst w `SearchableText`.
-- `SearchableText`: wyszukiwarka w tekście, bez wielkości liter i polskich znaków („zrodlo” znajduje „źródło”), od 2 znaków. Podświetla trafienia, licznik „2 z 3”, Enter / Shift+Enter i strzałki przechodzą między trafieniami i przewijają do bieżącego, Escape czyści. Kopiowanie tekstu w tym samym pasku. Przyjmuje zwykły tekst (akapity) albo bloki z rodzajem (`heading`, `term`, `label`, `quote`); podsumowanie używa bloków.
+- `TranscriptTab`: stan transkrypcji (w toku, błąd z „Spróbuj ponownie”, „Transkrybuj” dla nagrań sprzed fazy 3), a gotowy tekst w `SearchableText`. Akapity mają znacznik `m:ss` (decyzja 027): klik przewija nagranie i je odtwarza, czytany akapit jest podświetlony. Starsze wykłady mają „Dodaj znaczniki czasu” (`POST /retranscribe`).
+- `SearchableText`: wyszukiwarka w tekście, bez wielkości liter i polskich znaków („zrodlo” znajduje „źródło”), od 2 znaków. Podświetla trafienia, licznik „2 z 3” (z czasem akapitu, gdy jest: „2 z 3 · 14:05”), Enter / Shift+Enter i strzałki przechodzą między trafieniami i przewijają do bieżącego, Escape czyści. Kopiowanie tekstu w tym samym pasku. Przyjmuje zwykły tekst (akapity) albo bloki z rodzajem (`heading`, `term`, `label`, `quote`); podsumowanie używa bloków.
 - `SummaryTab`: wstęp, najważniejsze pojęcia i „Egzamin i zaliczenie” (tylko gdy coś padło, z cytatem). Stany: czeka na transkrypcję, „Tworzę podsumowanie”, błąd z „Spróbuj ponownie”, brak mowy, „Utwórz podsumowanie” dla wykładów sprzed fazy 4. „Kopiuj jako Markdown”.
 - Karty tabów mają `overflow-visible`, inaczej `overflow-hidden` z shadcn `Card` wyłącza przyklejony pasek wyszukiwania.
-- `RecordingPlayer.tsx`: `<audio>` z obejściem braku długości w nagłówku WebM.
+- `RecordingPlayer.tsx`: `<audio>` z obejściem braku długości w nagłówku WebM. Przyjmuje `seekRequest` (klik w znacznik) i zgłasza `onPlayback`; `LecturePage` pokazuje mini odtwarzacz (pauza, czas), gdy otwarty jest inny tab niż Nagranie.
 
 Następne kroki: wgranie gotowego pliku (paczki po 8 MiB, ten sam `ResumableUploader`), polling statusu i transkrypcja na `/lectures/:id` (faza 3).
 

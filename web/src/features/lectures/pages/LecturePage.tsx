@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { ArrowLeftIcon, AudioLinesIcon, DownloadIcon, FileTextIcon, SparklesIcon } from 'lucide-react'
+import { ArrowLeftIcon, AudioLinesIcon, DownloadIcon, FileTextIcon, PauseIcon, PlayIcon, SparklesIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -11,8 +11,12 @@ import { getAudioUrl, getLecture, refreshLecture, type AudioUrl, type Lecture } 
 import { LectureHeader } from '@/features/lectures/components/LectureHeader'
 import { SummaryTab } from '@/features/lectures/components/SummaryTab'
 import { TranscriptTab } from '@/features/lectures/components/TranscriptTab'
-import { formatMegabytes, formatName } from '@/features/lectures/format'
-import { RecordingPlayer } from '@/features/recording/components/RecordingPlayer'
+import { formatMegabytes, formatName, formatTime } from '@/features/lectures/format'
+import {
+  RecordingPlayer,
+  type PlaybackState,
+  type SeekRequest,
+} from '@/features/recording/components/RecordingPlayer'
 
 // /lectures/:id: dane wykładu z GET /lectures/:id i odsłuch prosto z Cloud Storage
 // przez podpisany URL z GET /lectures/:id/audio-url (decyzja 022), transkrypcja z polling
@@ -45,6 +49,17 @@ export function LecturePage() {
 function LectureView({ id }: { id: string }) {
   const [state, setState] = useState<LectureState>({ status: 'loading' })
   const [audio, setAudio] = useState<AudioState>({ status: 'idle' })
+  const [tab, setTab] = useState('transcript')
+  // Znaczniki czasu w transkrypcji (decyzja 027): przewinięcie i stan odtwarzacza z tabu Nagranie.
+  const [seekRequest, setSeekRequest] = useState<SeekRequest | null>(null)
+  const [playback, setPlayback] = useState<PlaybackState>({ playing: false, time: 0 })
+  const audioElementRef = useRef<HTMLAudioElement | null>(null)
+  const seek = useCallback((time: number) => setSeekRequest((previous) => ({ time, n: (previous?.n ?? 0) + 1 })), [])
+  const audioReady = audio.status === 'ok'
+  const transcriptPlayback = useMemo(
+    () => ({ onSeek: audioReady ? seek : undefined, playingTime: playback.playing ? playback.time : null }),
+    [audioReady, seek, playback],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -116,8 +131,17 @@ function LectureView({ id }: { id: string }) {
   // wcześniejszy błąd (np. zepsuty plik) pokazujemy, żeby nie pytać API w pętli.
   const onPlayerError = () => {
     if (audio.status !== 'ok') return
-    if (Date.now() >= new Date(audio.audio.expiresAt).getTime() - 60_000) loadAudio()
-    else setAudio({ status: 'error', message: 'Przeglądarka nie mogła odtworzyć tego nagrania.' })
+    if (Date.now() >= new Date(audio.audio.expiresAt).getTime() - 60_000) {
+      // Nowy odtwarzacz wykona seekRequest przy montowaniu: ma wrócić tam, gdzie grał,
+      // a nie do ostatnio klikniętego znacznika.
+      const element = audioElementRef.current
+      if (element && !element.paused) seek(element.currentTime)
+      else setSeekRequest(null)
+      loadAudio()
+    } else {
+      setSeekRequest(null)
+      setAudio({ status: 'error', message: 'Przeglądarka nie mogła odtworzyć tego nagrania.' })
+    }
   }
 
   if (state.status === 'loading') {
@@ -150,7 +174,7 @@ function LectureView({ id }: { id: string }) {
       <LectureHeader lecture={lecture} onChange={setLecture} />
 
       {/* forceMount: przełączenie tabu nie zatrzymuje odtwarzania ani nie kasuje wyszukiwania. */}
-      <Tabs defaultValue="transcript" className="gap-4">
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <TabsList>
           <TabsTrigger value="recording">
             <AudioLinesIcon />
@@ -189,7 +213,13 @@ function LectureView({ id }: { id: string }) {
               )}
               {audio.status === 'ok' && (
                 <>
-                  <RecordingPlayer src={audio.audio.url} onError={onPlayerError} />
+                  <RecordingPlayer
+                    src={audio.audio.url}
+                    onError={onPlayerError}
+                    seekRequest={seekRequest}
+                    onPlayback={setPlayback}
+                    elementRef={audioElementRef}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
                     <span>
                       {lecture.audio.sizeBytes !== null && `${formatMegabytes(lecture.audio.sizeBytes)} · `}
@@ -209,13 +239,41 @@ function LectureView({ id }: { id: string }) {
         </TabsContent>
 
         <TabsContent value="transcript" forceMount className="data-[state=inactive]:hidden">
-          <TranscriptTab lecture={lecture} onChange={setLecture} />
+          <TranscriptTab lecture={lecture} onChange={setLecture} playback={transcriptPlayback} />
         </TabsContent>
 
         <TabsContent value="summary" forceMount className="data-[state=inactive]:hidden">
           <SummaryTab lecture={lecture} onChange={setLecture} />
         </TabsContent>
       </Tabs>
+
+      {/* Mini odtwarzacz: po kliknięciu znacznika czasu nagranie gra w ukrytym tabie Nagranie. */}
+      {tab !== 'recording' && (playback.playing || playback.time > 0) && audioReady && (
+        <div className="fixed right-4 bottom-4 z-20 flex items-center gap-1 rounded-full border bg-background/95 py-1 pr-3 pl-1 shadow-lg backdrop-blur">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label={playback.playing ? 'Pauza' : 'Odtwarzaj'}
+            onClick={() => {
+              const element = audioElementRef.current
+              if (!element) return
+              if (element.paused) element.play().catch(() => {})
+              else element.pause()
+            }}
+          >
+            {playback.playing ? <PauseIcon className="size-4" /> : <PlayIcon className="size-4" />}
+          </Button>
+          <button
+            type="button"
+            className="font-mono text-sm tabular-nums hover:underline"
+            title="Pokaż odtwarzacz"
+            onClick={() => setTab('recording')}
+          >
+            {formatTime(playback.time)}
+          </button>
+        </div>
+      )}
     </>
   )
 }

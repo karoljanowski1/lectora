@@ -54,7 +54,8 @@ Każda faza kończy się czymś, co działa na produkcji (Cloud Run + Hosting) i
 - [x] Nest: `TranscriptionModule` (`start`, `check`, parser wyniku), `LectureProcessingService.startTranscription` i `advance` (kończy w `done`, decyzja 023), `POST /refresh`, `GET /transcript`, `POST /retry`.
 - [ ] Sprawdzić na prawdziwym pliku WebM/Opus (zrobione 2026-12-21) i M4A, czy `autoDecodingConfig` działa (decyzja 016). Jeśli nie, dodać ffmpeg i napisać nową decyzję.
 - [x] Web: polling `refresh` co 10 s na `/lectures/:id`, status na liście, karta „Transkrypcja” z przyciskiem „Transkrybuj” / „Spróbuj ponownie”.
-- [ ] Ręczne sprawdzenie parsera na prawdziwym wyniku STT (zapisany JSON z bucketu).
+- [x] Ręczne sprawdzenie parsera na prawdziwym wyniku STT (6 minut wykładu, 2026-12-28).
+- [x] Akapity i znaczniki czasu, `POST /retranscribe`, przewijanie nagrania z transkrypcji (decyzja 027), podział nagrań ponad 19 minut (decyzja 028). Na produkcji brakuje `make deploy`.
 
 **Gotowe, gdy:** 1-minutowe nagranie kończy się czytelną polską transkrypcją w UI.
 

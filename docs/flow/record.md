@@ -178,7 +178,7 @@ Nest (`ProcessingService.startTranscription`):
        autoDecodingConfig: {},
        languageCodes: ['pl-PL'],
        model: env.STT_MODEL,
-       features: { enableAutomaticPunctuation: true },
+       features: { enableAutomaticPunctuation: true, enableWordTimeOffsets: true },
      },
      files: [{ uri: `gs://${BUCKET}/recordings/${uid}/${id}/audio` }],
      recognitionOutputConfig: {
@@ -187,7 +187,8 @@ Nest (`ProcessingService.startTranscription`):
    })
    ```
    Klient: ``new v2.SpeechClient({ apiEndpoint: `${env.STT_LOCATION}-speech.googleapis.com` })``, czyli `eu-speech.googleapis.com`.
-4. Zapis `transcription.operationName`, `transcription.startedAt`, `status: transcribing`.
+   Nagranie ponad 19 minut jest wcześniej dzielone na części po 18 minut (`stt-input/`), a `files` ma wtedy kilka plików (decyzja 028).
+4. Zapis `transcription.operationName`, `transcription.parts`, `transcription.startedAt`, `status: transcribing`.
 5. Błąd przy starcie → `status: failed`, `error.stage: transcription`.
 
 ## Krok 6: polling i zakończenie transkrypcji (zrobione 2026-12-21)
@@ -198,24 +199,25 @@ POST /lectures/abc123/refresh   →   200 { "id": "abc123", "status": "transcrib
 ```
 
 Nest (`LectureProcessingService.advance`), dla `transcribing`:
-1. Brak `operationName` (start zarezerwowany, Speech jeszcze nie odpowiedział): czekamy do 2 min, potem `failed` („Start transkrypcji przerwany”).
+1. Brak `operationName` (start zarezerwowany, Speech jeszcze nie odpowiedział): czekamy do 6 min, potem `failed` („Start transkrypcji przerwany”).
 2. `checkBatchRecognizeProgress(operationName)` przez klienta `eu-speech.googleapis.com`. Chwilowy błąd: bez zmian. Trwały (`INVALID_ARGUMENT`, `NOT_FOUND`, `PERMISSION_DENIED`): `failed`.
 3. `done === false` → wykład bez zmian.
 4. Błąd operacji albo błąd dla pliku w `results[uri].error` → `failed`.
 5. Sukces:
    - odczyt JSON z `stt-output/{uid}/{id}/` (URI z `results[uri].cloudStorageResult.uri`); błąd odczytu → `failed`,
-   - sklejenie `results[].alternatives[0].transcript` w tekst (każdy fragment jako akapit),
+   - akapity z czasów słów `results[].alternatives[0].words` (decyzja 027); wynik bez czasów: `transcript` każdego fragmentu jako akapit,
    - sprawdzenie, że wykład nadal istnieje i czeka na to samo uruchomienie (usunięty w trakcie: nie zapisujemy tekstu),
-   - zapis `transcripts/{uid}/{id}.txt`,
+   - zapis `transcripts/{uid}/{id}.txt` i `transcripts/{uid}/{id}.segments.json`,
    - transakcja Firestore: tylko jeśli status nadal `transcribing` z tym samym `startedAt`, ustawia `summarizing` (pusta transkrypcja: `done`), `transcription.finishedAt`, `transcriptPath`, `charCount`, a w tym samym żądaniu liczy podsumowanie ([summary-ai.md](summary-ai.md), decyzja 024).
 
 ## Odczyt transkrypcji
-`GET /lectures/:id/transcript` → `{ "text": "…" }` z `transcripts/{uid}/{id}.txt` (`409`, gdy jeszcze nie gotowa). Transkrypcja nie siedzi w Firestore (limit 1 MiB na dokument i zbędny koszt przy liście).
+`GET /lectures/:id/transcript` → `{ "text": "…", "segments": [{ "start": 125.0, "end": 176.9, "text": "…" }] }` z `transcripts/{uid}/{id}.txt` i `.segments.json` (`segments: null` dla transkrypcji sprzed decyzji 027; `409`, gdy jeszcze nie gotowa). Transkrypcja nie siedzi w Firestore (limit 1 MiB na dokument i zbędny koszt przy liście).
 
 ## Ponawianie i usuwanie
 - `POST /lectures/:id/retry`: transkrypcja od nowa dla `failed` (`error.stage: transcription`), dla `created` z potwierdzonym uploadem (nagrania sprzed fazy 3) i dla `transcribing` wiszącego ponad godzinę. W fazie 4 dojdzie `summary`.
+- `POST /lectures/:id/retranscribe`: dla `done` bez znaczników czasu. Gotowe podsumowanie zostaje, a przy błędzie wraca poprzednia transkrypcja (decyzja 027).
 - **Bez podwójnego startu:** start transkrypcji najpierw rezerwuje się transakcją Firestore (status `transcribing`, znacznik `startedAt`), dopiero potem woła `BatchRecognize`. Sprawdzone 2026-12-21: dwa równoległe `retry` dały jedną operację.
-- `DELETE /lectures/:id`: usuwa obiekty z prefiksów `recordings/`, `stt-output/`, `transcripts/` dla tego wykładu, a potem dokument. Operacja STT, która jeszcze trwa, może potem dopisać JSON do `stt-output/` (Speech nie da się zatrzymać z naszej strony). Do sprzątania w fazie 5 (reguła cyklu życia `stt-output/`).
+- `DELETE /lectures/:id`: usuwa obiekty z prefiksów `recordings/`, `stt-input/`, `stt-output/`, `transcripts/` dla tego wykładu, a potem dokument. Operacja STT, która jeszcze trwa, może potem dopisać JSON do `stt-output/` (Speech nie da się zatrzymać z naszej strony). Do sprzątania w fazie 5 (reguła cyklu życia `stt-output/`).
 
 ## Układ bucketu
 
@@ -223,7 +225,9 @@ Nest (`LectureProcessingService.advance`), dla `transcribing`:
 gs://lectora-517017-recordings/
   recordings/{uid}/{lectureId}/audio          ← nagranie (paczki z przeglądarki przez sesję resumable)
   stt-output/{uid}/{lectureId}/…json          ← surowy wynik BatchRecognize
-  transcripts/{uid}/{lectureId}.txt           ← sklejony tekst
+  stt-input/{uid}/{lectureId}/{start}/N.webm  ← części długiego nagrania, usuwane po transkrypcji
+  transcripts/{uid}/{lectureId}.txt           ← sklejony tekst (po ponownej transkrypcji `.v2.txt`)
+  transcripts/{uid}/{lectureId}.segments.json ← akapity z czasem
 ```
 
 Opcjonalnie reguła cyklu życia bucketu: usuwanie `stt-output/` po 30 dniach.

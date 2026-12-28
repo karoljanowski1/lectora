@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from 'lucide-react'
 
+import { formatTime } from '@/features/lectures/format'
+
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -26,6 +28,8 @@ export type TextBlock = {
   kind?: 'paragraph' | 'heading' | 'term' | 'label' | 'quote'
   /** Odstęp nad blokiem, gdy zaczyna nową grupę (np. kolejne pojęcie). */
   spaced?: boolean
+  /** Początek akapitu w nagraniu (s): znacznik [m:ss] przed tekstem (decyzja 027). */
+  time?: number
 }
 
 type Placed = TextBlock & { start: number }
@@ -62,6 +66,8 @@ export function SearchableText({
   blocks: givenBlocks,
   placeholder,
   actions,
+  onTimeClick,
+  activeTime,
 }: {
   /** Zwykły tekst: akapity rozdzielone pustą linią. */
   text?: string
@@ -70,6 +76,10 @@ export function SearchableText({
   placeholder: string
   /** Przyciski na końcu paska wyszukiwania (np. kopiowanie). */
   actions?: ReactNode
+  /** Klik w znacznik czasu (przewinięcie nagrania). */
+  onTimeClick?: (time: number) => void
+  /** Bieżący czas odtwarzania: podświetla czytany akapit; null = nie gra. */
+  activeTime?: number | null
 }) {
   const [query, setQuery] = useState('')
   const [current, setCurrent] = useState(0)
@@ -92,6 +102,37 @@ export function SearchableText({
   }, [foldedText, needle])
 
   const active = matches.length ? Math.min(current, matches.length - 1) : -1
+  const timed = paragraphs.some((block) => block.time !== undefined)
+
+  // Czas akapitu z bieżącym trafieniem: „3 z 12 · 14:05”.
+  const activeMatchTime = useMemo(() => {
+    if (active < 0) return undefined
+    const offset = matches[active]
+    let found: Placed | undefined
+    for (const block of paragraphs) {
+      if (block.start > offset) break
+      found = block
+    }
+    return found?.time
+  }, [active, matches, paragraphs])
+
+  // Akapit, który właśnie gra: ostatni z czasem <= bieżący czas odtwarzania.
+  const playingStart = useMemo(() => {
+    if (activeTime === null || activeTime === undefined) return undefined
+    let found: number | undefined
+    for (const block of paragraphs) {
+      if (block.time === undefined) continue
+      if (block.time > activeTime) break
+      found = block.start
+    }
+    return found
+  }, [activeTime, paragraphs])
+
+  // Podczas odtwarzania (bez wyszukiwania) przewijamy do czytanego akapitu.
+  useEffect(() => {
+    if (playingStart === undefined || needle.length >= MIN_QUERY) return
+    textRef.current?.querySelector('[data-playing]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [playingStart, needle])
 
   useEffect(() => {
     textRef.current?.querySelector('mark[data-current]')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -123,7 +164,7 @@ export function SearchableText({
             value={query}
             placeholder={placeholder}
             aria-label={placeholder}
-            className="pr-24 pl-8 [&::-webkit-search-cancel-button]:hidden"
+            className={`pl-8 [&::-webkit-search-cancel-button]:hidden ${query ? 'pr-36' : ''}`}
             onChange={(event) => {
               setQuery(event.target.value)
               setCurrent(0)
@@ -134,7 +175,10 @@ export function SearchableText({
             aria-live="polite"
             className="pointer-events-none absolute top-1/2 right-9 -translate-y-1/2 text-xs text-muted-foreground tabular-nums"
           >
-            {searching && (matches.length ? `${active + 1} z ${matches.length}` : 'Brak wyników')}
+            {searching &&
+              (matches.length
+                ? `${active + 1} z ${matches.length}${activeMatchTime !== undefined ? ` · ${formatTime(activeMatchTime)}` : ''}`
+                : 'Brak wyników')}
           </span>
           {query && (
             <button
@@ -156,12 +200,38 @@ export function SearchableText({
         {actions}
       </div>
 
-      <div ref={textRef} className={`flex max-w-prose flex-col text-[15px] leading-7 ${givenBlocks ? 'gap-1.5' : 'gap-4'}`}>
-        {paragraphs.map((paragraph) => (
-          <Block key={paragraph.start} block={paragraph}>
-            {highlight(paragraph, searching ? matches : [], needle.length, active)}
-          </Block>
-        ))}
+      <div
+        ref={textRef}
+        className={`flex flex-col text-[15px] leading-7 ${timed ? 'max-w-[calc(65ch+4.25rem)] gap-1' : 'max-w-prose'} ${givenBlocks && !timed ? 'gap-1.5' : ''} ${!givenBlocks ? 'gap-4' : ''}`}
+      >
+        {paragraphs.map((paragraph) => {
+          const content = (
+            <Block key={paragraph.start} block={paragraph}>
+              {highlight(paragraph, searching ? matches : [], needle.length, active)}
+            </Block>
+          )
+          if (paragraph.time === undefined) return content
+          const time = paragraph.time
+          const playing = paragraph.start === playingStart
+          return (
+            <div
+              key={paragraph.start}
+              data-playing={playing ? '' : undefined}
+              className={`-mx-2 grid rounded-md sm:grid-cols-[3.75rem_1fr] sm:gap-2 px-2 py-1 transition-colors ${playing ? 'bg-primary/5' : ''}`}
+            >
+              <button
+                type="button"
+                onClick={() => onTimeClick?.(time)}
+                disabled={!onTimeClick}
+                title={onTimeClick ? `Odtwórz od ${formatTime(time)}` : undefined}
+                className={`h-7 self-start rounded-sm pt-0.5 text-left font-mono text-xs tabular-nums transition-colors enabled:hover:text-primary enabled:hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${playing ? 'font-semibold text-primary' : 'text-muted-foreground'}`}
+              >
+                {formatTime(time)}
+              </button>
+              {content}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

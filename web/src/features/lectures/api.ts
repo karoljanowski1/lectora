@@ -11,7 +11,13 @@ export interface Lecture {
   status: LectureStatus
   audio: { contentType: string; sizeBytes: number | null; uploaded: boolean }
   /** Speech-to-Text: start po upload-complete, koniec przy `refresh` (status `done`). */
-  transcription: { startedAt: string; finishedAt: string | null; charCount: number | null } | null
+  transcription: {
+    startedAt: string
+    finishedAt: string | null
+    charCount: number | null
+    /** Akapity ze znacznikami czasu (decyzja 027). */
+    hasTimestamps: boolean
+  } | null
   /** Stan podsumowania Gemini; treść z GET /lectures/:id/summary. */
   summary: { startedAt: string; finishedAt: string | null; model: string | null } | null
   error: { stage: 'transcription' | 'summary'; message: string } | null
@@ -53,7 +59,19 @@ export interface LectureSummary {
 
 export const getSummary = (id: string) => api<LectureSummary>(`/lectures/${id}/summary`)
 
-export const getTranscript = (id: string) => api<{ text: string }>(`/lectures/${id}/transcript`)
+/** Akapit transkrypcji z czasem w sekundach od początku nagrania (decyzja 027). */
+export interface TranscriptSegment {
+  start: number
+  end: number
+  text: string
+}
+
+/** `segments: null` dla transkrypcji sprzed znaczników czasu. */
+export const getTranscript = (id: string) =>
+  api<{ text: string; segments: TranscriptSegment[] | null }>(`/lectures/${id}/transcript`)
+
+/** Ponowna transkrypcja gotowego wykładu, żeby dostał znaczniki czasu (płatna jak pierwsza). */
+export const retranscribeLecture = (id: string) => api<Lecture>(`/lectures/${id}/retranscribe`, { method: 'POST' })
 
 export const getAudioUrl = (id: string) => api<AudioUrl>(`/lectures/${id}/audio-url`)
 

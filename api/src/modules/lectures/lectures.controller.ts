@@ -66,6 +66,12 @@ export class LecturesController {
     return this.lectures.getTranscript(user.uid, id);
   }
 
+  @Post(':id/retranscribe')
+  @HttpCode(200)
+  retranscribe(@CurrentUser() user: AuthUser, @Param('id', { schema: lectureIdSchema }) id: string) {
+    return this.lectures.retranscribe(user.uid, id);
+  }
+
   @Get(':id/summary')
   summary(@CurrentUser() user: AuthUser, @Param('id', { schema: lectureIdSchema }) id: string) {
     return this.lectures.getSummary(user.uid, id);

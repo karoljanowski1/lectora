@@ -1,16 +1,30 @@
-import { useEffect, useState } from 'react'
-import { CheckIcon, CopyIcon, Loader2Icon, RotateCcwIcon } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { CheckIcon, ClockIcon, CopyIcon, Loader2Icon, RotateCcwIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getLecture, getTranscript, retryLecture, type Lecture } from '@/features/lectures/api'
-import { SearchableText } from '@/features/lectures/components/SearchableText'
+import {
+  getLecture,
+  getTranscript,
+  retranscribeLecture,
+  retryLecture,
+  type Lecture,
+  type TranscriptSegment,
+} from '@/features/lectures/api'
+import { SearchableText, type TextBlock } from '@/features/lectures/components/SearchableText'
 
 // Tab „Transkrypcja” na /lectures/:id. Status przychodzi z LecturePage (polling refresh),
-// a tekst pobieramy z GET /lectures/:id/transcript dopiero, gdy jest gotowy.
+// a tekst pobieramy z GET /lectures/:id/transcript dopiero, gdy jest gotowy. Akapity mają
+// znaczniki czasu (decyzja 027): klik przewija nagranie, a czytany akapit jest podświetlony.
 
-type TextState = { status: 'loading' } | { status: 'ok'; text: string } | { status: 'error'; message: string }
+type TextState =
+  | { status: 'loading' }
+  | { status: 'ok'; text: string; segments: TranscriptSegment[] | null }
+  | { status: 'error'; message: string }
+
+/** Odtwarzanie dla transkrypcji: przewinięcie i bieżący czas (null, gdy nie gra). */
+export type TranscriptPlayback = { onSeek?: (time: number) => void; playingTime: number | null }
 
 const STUCK_AFTER_MS = 60 * 60 * 1000
 
@@ -26,14 +40,68 @@ function useNow(intervalMs: number) {
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Nieznany błąd')
 
-export function TranscriptTab({ lecture, onChange }: { lecture: Lecture; onChange: (lecture: Lecture) => void }) {
+export function TranscriptTab({
+  lecture,
+  onChange,
+  playback,
+}: {
+  lecture: Lecture
+  onChange: (lecture: Lecture) => void
+  playback: TranscriptPlayback
+}) {
   const ready = lecture.transcription?.finishedAt != null
   return (
     <Card className="overflow-visible">
-      <CardContent>
-        {ready ? <TranscriptText lectureId={lecture.id} /> : <TranscriptPending lecture={lecture} onChange={onChange} />}
+      <CardContent className="flex flex-col gap-4">
+        {ready && lecture.status === 'done' && !!lecture.transcription?.charCount && !lecture.transcription.hasTimestamps && (
+          <AddTimestamps lecture={lecture} onChange={onChange} />
+        )}
+        {ready ? (
+          <TranscriptText lectureId={lecture.id} playback={playback} />
+        ) : (
+          <TranscriptPending lecture={lecture} onChange={onChange} />
+        )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Transkrypcja sprzed znaczników czasu: można ją zrobić od nowa (POST /retranscribe). */
+function AddTimestamps({ lecture, onChange }: { lecture: Lecture; onChange: (lecture: Lecture) => void }) {
+  const [starting, setStarting] = useState(false)
+  const [requestError, setError] = useState<string | null>(null)
+  // Nieudana ponowna transkrypcja: wykład zostaje `done` ze starym tekstem, a błąd jest w `error`.
+  const error =
+    requestError ??
+    (lecture.error?.stage === 'transcription' ? `Nie udało się dodać znaczników: ${lecture.error.message}` : null)
+  const start = async () => {
+    setStarting(true)
+    setError(null)
+    try {
+      onChange(await retranscribeLecture(lecture.id))
+    } catch (err) {
+      setError(errorMessage(err))
+      getLecture(lecture.id).then(onChange, () => {})
+    } finally {
+      setStarting(false)
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-muted-foreground">
+        Ta transkrypcja nie ma akapitów ani znaczników czasu. Można ją zrobić od nowa (kilka minut), podsumowanie
+        zostanie.
+      </p>
+      <Button size="sm" variant="outline" className="shrink-0 gap-2" onClick={() => void start()} disabled={starting}>
+        {starting ? <Loader2Icon className="size-4 animate-spin" /> : <ClockIcon className="size-4" />}
+        Dodaj znaczniki czasu
+      </Button>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -110,13 +178,20 @@ function TranscriptPending({ lecture, onChange }: { lecture: Lecture; onChange: 
   )
 }
 
-function TranscriptText({ lectureId }: { lectureId: string }) {
+function TranscriptText({ lectureId, playback }: { lectureId: string; playback: TranscriptPlayback }) {
   const [state, setState] = useState<TextState>({ status: 'loading' })
+  const blocks = useMemo<TextBlock[] | undefined>(
+    () =>
+      state.status === 'ok' && state.segments
+        ? state.segments.map((segment) => ({ text: segment.text, time: segment.start }))
+        : undefined,
+    [state],
+  )
 
   useEffect(() => {
     let cancelled = false
     getTranscript(lectureId)
-      .then(({ text }) => !cancelled && setState({ status: 'ok', text }))
+      .then(({ text, segments }) => !cancelled && setState({ status: 'ok', text, segments }))
       .catch((error: unknown) => !cancelled && setState({ status: 'error', message: errorMessage(error) }))
     return () => {
       cancelled = true
@@ -144,7 +219,14 @@ function TranscriptText({ lectureId }: { lectureId: string }) {
     return <p className="text-sm text-muted-foreground">W nagraniu nie rozpoznano mowy.</p>
   }
   return (
-    <SearchableText text={state.text} placeholder="Szukaj w transkrypcji" actions={<CopyButton text={state.text} />} />
+    <SearchableText
+      text={blocks ? undefined : state.text}
+      blocks={blocks}
+      placeholder="Szukaj w transkrypcji"
+      actions={<CopyButton text={state.text} />}
+      onTimeClick={playback.onSeek}
+      activeTime={playback.playingTime}
+    />
   )
 }
 

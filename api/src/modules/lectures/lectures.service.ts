@@ -14,7 +14,13 @@ import { StorageService } from '../storage/storage.service.js';
 import { storagePaths } from '../storage/storage.paths.js';
 import { toLectureResponse, type LectureDoc, type LectureResponse } from './lecture.types.js';
 import type { LectureSummary } from '../summary/summary.schema.js';
-import { canStartSummary, canStartTranscription, LectureProcessingService } from './lecture-processing.service.js';
+import type { TranscriptSegment } from '../transcription/transcript-segments.js';
+import {
+  canRetranscribe,
+  canStartSummary,
+  canStartTranscription,
+  LectureProcessingService,
+} from './lecture-processing.service.js';
 import { LecturesRepository } from './lectures.repository.js';
 import type { CreateLecture, UpdateLecture } from './lectures.schemas.js';
 
@@ -156,6 +162,18 @@ export class LecturesService {
     return toLectureResponse(id, result);
   }
 
+  /**
+   * Transkrypcja od nowa dla gotowego wykładu bez znaczników czasu (decyzja 027). Płatna jak
+   * pierwsza (całe nagranie przez BatchRecognize), potem nowe podsumowanie.
+   */
+  async retranscribe(ownerUid: string, id: string): Promise<LectureResponse> {
+    const doc = await this.getOwned(ownerUid, id);
+    if (!canRetranscribe(doc)) throw new ConflictException('Ten wykład ma już znaczniki czasu albo jest w trakcie przetwarzania');
+    const started = await this.processing.startTranscription(id, canRetranscribe);
+    if (!started) throw new NotFoundException('Lecture not found');
+    return toLectureResponse(id, started);
+  }
+
   /** Treść podsumowania Gemini (decyzja 024). */
   async getSummary(ownerUid: string, id: string): Promise<LectureSummary> {
     const doc = await this.getOwned(ownerUid, id);
@@ -163,12 +181,33 @@ export class LecturesService {
     return doc.summary.content;
   }
 
-  /** Tekst transkrypcji z `transcripts/{uid}/{id}.txt` (nie trzymamy go w Firestore). */
-  async getTranscript(ownerUid: string, id: string): Promise<{ text: string }> {
+  /**
+   * Tekst transkrypcji z `transcripts/{uid}/{id}.txt` i akapity z czasem z `.segments.json`
+   * (decyzja 027; `null` dla transkrypcji sprzed niej). Nie trzymamy ich w Firestore.
+   */
+  async getTranscript(
+    ownerUid: string,
+    id: string,
+  ): Promise<{ text: string; segments: TranscriptSegment[] | null }> {
     const doc = await this.getOwned(ownerUid, id);
     const path = doc.transcription?.transcriptPath;
     if (!path) throw new ConflictException('Transkrypcja nie jest jeszcze gotowa');
-    return { text: await this.storage.readText(path) };
+    const segmentsPath = doc.transcription?.segmentsPath;
+    const [text, segments] = await Promise.all([
+      this.storage.readText(path),
+      segmentsPath ? this.readSegments(id, segmentsPath) : null,
+    ]);
+    return { text, segments };
+  }
+
+  /** Nieczytelny plik z akapitami nie może zablokować samego tekstu. */
+  private async readSegments(id: string, path: string): Promise<TranscriptSegment[] | null> {
+    try {
+      return JSON.parse(await this.storage.readText(path)) as TranscriptSegment[];
+    } catch (error) {
+      this.logger.error('Nie udało się odczytać akapitów', { lectureId: id, error: String(error) });
+      return null;
+    }
   }
 
   /** Usuwa obiekty wykładu z bucketu, potem dokument (także porzucone w `created`, decyzja 019). */

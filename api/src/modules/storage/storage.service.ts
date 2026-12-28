@@ -81,6 +81,22 @@ export class StorageService {
     await this.bucket.file(path).save(text, { contentType: 'text/plain; charset=utf-8', resumable: false });
   }
 
+  async writeJson(path: string, value: unknown): Promise<void> {
+    await this.bucket.file(path).save(JSON.stringify(value), {
+      contentType: 'application/json; charset=utf-8',
+      resumable: false,
+    });
+  }
+
+  /** Pobiera obiekt do pliku lokalnego (podział nagrania, decyzja 028). */
+  async downloadFile(path: string, destination: string): Promise<void> {
+    await this.bucket.file(path).download({ destination });
+  }
+
+  async uploadFile(source: string, path: string, contentType: string): Promise<void> {
+    await this.bucket.upload(source, { destination: path, contentType, resumable: false });
+  }
+
   async deleteObject(path: string): Promise<void> {
     await this.bucket.file(path).delete({ ignoreNotFound: true });
   }

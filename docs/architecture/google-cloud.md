@@ -158,7 +158,9 @@ Układ obiektów:
 ```
 recordings/{uid}/{lectureId}/audio      nagranie (sesja resumable z przeglądarki)
 stt-output/{uid}/{lectureId}/…json      surowy wynik BatchRecognize (faza 3)
-transcripts/{uid}/{lectureId}.txt       sklejona transkrypcja (faza 3)
+stt-input/{uid}/{lectureId}/{start}/N   części nagrań ponad 19 min, usuwane po transkrypcji (decyzja 028)
+transcripts/{uid}/{lectureId}.txt       sklejona transkrypcja (faza 3); po ponownej `.v2.txt`
+transcripts/{uid}/{lectureId}.segments.json  akapity z czasem (decyzja 027)
 ```
 
 ### Resumable upload (upload wznawialny)
@@ -226,8 +228,9 @@ Decyzja [005](../decisions/005-speech-to-text-eu.md), flow [record.md](../flow/r
 Decyzja [023](../decisions/023-transkrypcja-chirp3-status-done.md): model i status końcowy.
 
 - `BatchRecognize` w lokalizacji `eu`. Klient `@google-cloud/speech` (`v2.SpeechClient`) z `apiEndpoint: 'eu-speech.googleapis.com'`: globalny endpoint nie zna lokalizacji `eu` ani jej operacji.
-- Recognizer `projects/lectora-517017/locations/eu/recognizers/_` (domyślny, konfiguracja w żądaniu): model `chirp_3`, `languageCodes: ['pl-PL']`, `enableAutomaticPunctuation`, `autoDecodingConfig: {}`.
-- Wejście: `gs://lectora-517017-recordings/recordings/{uid}/{id}/audio`. Wynik: JSON w `stt-output/{uid}/{id}/` (`gcsOutputConfig`), potem sklejony tekst w `transcripts/{uid}/{id}.txt`.
+- Recognizer `projects/lectora-517017/locations/eu/recognizers/_` (domyślny, konfiguracja w żądaniu): model `chirp_3`, `languageCodes: ['pl-PL']`, `enableAutomaticPunctuation`, `enableWordTimeOffsets`, `autoDecodingConfig: {}`.
+- Wejście: `gs://lectora-517017-recordings/recordings/{uid}/{id}/audio`. Wynik: JSON w `stt-output/{uid}/{id}/` (`gcsOutputConfig`), potem sklejony tekst w `transcripts/{uid}/{id}.txt` i akapity w `.segments.json`.
+- **Limity `chirp_3`:** do 1 godziny na plik, a z czasami słów do **20 minut**. Dłuższe nagrania API dzieli przez ffmpeg na części po 18 minut i wysyła po najwyżej 5 plików na operację (`Number of files is restricted to 5`, [decyzja 028](../decisions/028-podzial-nagrania-ffmpeg.md)).
 - To długotrwała operacja (LRO). Nest zapisuje jej nazwę (`projects/569450934873/locations/eu/operations/…`) w Firestore i sprawdza ją przy `POST /lectures/:id/refresh` (`checkBatchRecognizeProgress`), bez pracy w tle (decyzja 012).
 - API `speech.googleapis.com` włączone, rola `roles/speech.client` nadana `lectora-api@` 2026-12-21:
   ```bash
@@ -259,6 +262,27 @@ Pełny przepływ w aplikacji (2026-12-21, lokalny backend z ADC `lectora-api@`, 
 | automatyczny start po `upload-complete` (nowe nagranie) | status `transcribing` od razu w odpowiedzi, jedna operacja w logach |
 | dwa równoległe `retry` | jedna operacja `BatchRecognize` (rezerwacja w transakcji Firestore) |
 | 1 000 sztucznych bajtów zamiast audio | `failed`: „Audio data does not appear to be in a supported encoding…”, w UI „Spróbuj ponownie” |
+
+### Długi wykład na produkcji (2026-12-21)
+Nagranie 50 min z YouTube (zajęcia z zarządzania projektami), WebM/Opus 17,1 MB, wykład `tDQxkrPkAdnWi4Dk1JrN`:
+
+| Etap | Wynik |
+|---|---|
+| `BatchRecognize` `chirp_3`, `eu` | 2 min 49 s; 57 894 znaki, 8 423 słowa |
+| Kształt wyniku | **jeden** `result` na całe nagranie, bez `resultEndOffset`; w `metadata.prompt` widać instrukcję modelu „Only output the transcript, with no newlines”. Dlatego tekst nie ma akapitów |
+| Jakość | terminy poprawne; nazwiska przekręcone („Szer, Idvir” zamiast Shenhar, Dvir); dużo wtrąceń mówcy („powiedzmy sobie” 97×, „że tak powiem” 35×) |
+| Gemini Helium (`global`) | 9,8 s; 11 pojęć, wszystkie obecne w transkrypcji; `assessment` pusty, zgodnie z treścią (brak słów „egzamin”, „zalicz”) |
+
+Test funkcji `chirp_3` w `eu` na 1-minutowym nagraniu (2026-12-21):
+
+| Funkcja | Wynik |
+|---|---|
+| `features.enableWordTimeOffsets: true` | działa: każde słowo z `startOffset` i `endOffset`; w pliku w GCS jako tekst (`"1.120s"`), pierwsze słowo bez `startOffset`. Używane w aplikacji ([decyzja 027](../decisions/027-akapity-i-znaczniki-czasu.md)) |
+| `features.diarizationConfig` (rozpoznawanie mówców) | `INVALID_ARGUMENT: Config contains unsupported fields` |
+
+Test przez kod aplikacji (2026-12-28): 6 minut wykładu, 2,0 MB, wynik po 54 s, 7 akapitów po ok. minucie. Cały wykład (50 min) w jednym pliku z czasami słów: błąd „Only audio files up to 20 minutes long are supported”; w 3 częściach: ok. 2 min 45 s, 56 akapitów, 58 060 znaków.
+
+Błąd „Audio data does not appear to be in a supported encoding” w teście z 2026-12-21 nie pochodził ze Speech-to-Text: do bucketu trafił HTML strony (630 B, serwer deweloperski zwrócił `index.html` zamiast pliku audio). Wskazówka: przy tym błędzie najpierw sprawdzić rozmiar i początek obiektu (`gcloud storage ls -L`, `gcloud storage cat`).
 
 ## Agent Platform API: Gemini (faza 4)
 Decyzje [013](../decisions/013-vertex-ai-gemini.md) i [024](../decisions/024-podsumowanie-gemini-helium.md), flow [summary-ai.md](../flow/summary-ai.md).

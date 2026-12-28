@@ -61,8 +61,9 @@ Kod dzielimy na dwie części:
 | `POST /lectures/:id/upload-complete` | sprawdzenie pliku i start transkrypcji (`transcribing`); idempotentne (decyzja 023) | record |
 | `POST /lectures/:id/refresh` | sprawdza operację STT; po sukcesie zapisuje tekst, ustawia `summarizing` i liczy podsumowanie Gemini (`done`); przejmuje `summarizing` porzucone ponad 5 min | record, [summary-ai](../flow/summary-ai.md) |
 | `POST /lectures/:id/retry` | ponawia etap: transkrypcję (błąd, nagranie `created` z uploadem, wiszące ponad 1 h) albo podsumowanie (błąd, `done` bez podsumowania, `summarizing` ponad 5 min) | record, summary-ai |
+| `POST /lectures/:id/retranscribe` | transkrypcja od nowa dla `done` bez znaczników czasu; podsumowanie zostaje, przy błędzie wraca poprzednia transkrypcja; inaczej `409` (decyzja 027) | record |
 | `GET /lectures/:id` | szczegóły wykładu z podsumowaniem (bez efektów ubocznych) | — |
-| `GET /lectures/:id/transcript` | transkrypcja `{ text }` z `transcripts/{uid}/{id}.txt`; `409`, gdy jeszcze nie gotowa | record |
+| `GET /lectures/:id/transcript` | transkrypcja `{ text, segments }` z `transcripts/{uid}/{id}.txt` i `.segments.json` (akapity z czasem, `null` dla starszych; decyzja 027); `409`, gdy jeszcze nie gotowa | record |
 | `GET /lectures/:id/summary` | podsumowanie `{ intro, concepts, assessment }` z dokumentu; `409`, gdy jeszcze nie ma | summary-ai |
 | `GET /lectures/:id/audio-url` | podpisany URL V4 do odsłuchu `{ url, expiresAt }`, 30 min; `409`, gdy upload niepotwierdzony; `503`, gdy nie da się podpisać (decyzja 022) | — |
 | `PATCH /lectures/:id` | zmiana tytułu i/lub przedmiotu: `{ title?, subject? }`, co najmniej jedno pole; pusty `subject` albo `null` czyści przedmiot | — |
@@ -116,7 +117,11 @@ interface LectureDoc {
     startedAt: Timestamp;
     finishedAt?: Timestamp;
     transcriptPath?: string;    // transcripts/{uid}/{id}.txt
+    segmentsPath?: string;      // transcripts/{uid}/{id}.segments.json (decyzja 027)
     charCount?: number;
+    operationNames?: string[];  // gdy części > 5, kilka operacji
+    parts?: { path; start }[];  // części długiego nagrania w stt-input/ (decyzja 028)
+    previous?: { … };           // poprzednia transkrypcja, tylko w trakcie ponownej
   };
   summary?: { startedAt; finishedAt?; model?; content?: { intro; concepts; assessment }; inputTokens?; outputTokens? }; // flow/summary-ai.md
   error?: { stage: 'transcription' | 'summary'; message: string; at: Timestamp } | null;
@@ -162,10 +167,12 @@ api/
         │   └── storage.paths.ts      # recordings/, stt-output/, transcripts/ dla wykładu
         ├── transcription/
         │   ├── transcription.module.ts
+        │   ├── audio-splitter.service.ts # ffmpeg: części po 18 min (decyzja 028)
+        │   ├── transcript-segments.ts # akapity z czasów słów (decyzja 027)
         │   └── transcription.service.ts # Speech-to-Text v2: start (BatchRecognize), check, parseOutput
         └── lectures/
             ├── lectures.module.ts
-            ├── lectures.controller.ts# /lectures: POST, GET, GET :id, GET :id/audio-url, GET :id/transcript, GET :id/summary, PATCH :id, POST :id/{upload-complete,refresh,retry}, DELETE :id
+            ├── lectures.controller.ts# /lectures: POST, GET, GET :id, GET :id/audio-url, GET :id/transcript, GET :id/summary, PATCH :id, POST :id/{upload-complete,refresh,retry,retranscribe}, DELETE :id
             ├── lecture-processing.service.ts # start transkrypcji (rezerwacja w transakcji) i advance przy refresh
             ├── lectures.service.ts   # reguły: limit rozmiaru, origin sesji, własność (404)
             ├── lectures.repository.ts# Firestore: create, get, listByOwner, update, transition (transakcja), delete
