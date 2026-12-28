@@ -1,4 +1,4 @@
-// Wysyłka nagrania na bieżąco do sesji resumable w Cloud Storage (docs/flow/record.md, kroki 3–4).
+// Wysyłka nagrania na bieżąco do sesji resumable w Cloud Storage (docs/flow/upload.md).
 // Kawałki trzymamy tylko w pamięci (decyzja 019). fetch widzi 308 i nagłówek Range (decyzja 021).
 
 /** GCS wymaga, żeby każda paczka poza ostatnią była wielokrotnością 256 KiB. */

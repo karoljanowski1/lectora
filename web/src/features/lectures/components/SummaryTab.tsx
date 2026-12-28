@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckIcon, CopyIcon, Loader2Icon, RotateCcwIcon, SparklesIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, Loader2Icon, RotateCcwIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -54,14 +54,13 @@ function SummaryPending({ lecture, onChange }: { lecture: Lecture; onChange: (le
     }
   }
 
-  const startButton = (label: string, Icon = RotateCcwIcon) => (
+  const retryButton = (
     <Button size="sm" variant="outline" className="w-fit gap-2" onClick={() => void start()} disabled={starting}>
-      {starting ? <Loader2Icon className="size-4 animate-spin" /> : <Icon className="size-4" />}
-      {starting ? 'Tworzę podsumowanie…' : label}
+      {starting ? <Loader2Icon className="size-4 animate-spin" /> : <RotateCcwIcon className="size-4" />}
+      {starting ? 'Tworzę podsumowanie…' : 'Spróbuj ponownie'}
     </Button>
   )
 
-  const transcriptReady = lecture.transcription?.finishedAt != null
   let body
   if (lecture.status === 'summarizing') {
     body = (
@@ -76,23 +75,15 @@ function SummaryPending({ lecture, onChange }: { lecture: Lecture; onChange: (le
         <p role="alert" className="text-sm text-destructive">
           {lecture.error.message}
         </p>
-        {startButton('Spróbuj ponownie')}
+        {retryButton}
       </div>
     )
   } else if (lecture.status === 'failed') {
     body = <p className="text-sm text-muted-foreground">Podsumowanie powstanie po udanej transkrypcji.</p>
-  } else if (!transcriptReady) {
-    body = <p className="text-sm text-muted-foreground">Podsumowanie powstanie automatycznie po transkrypcji.</p>
-  } else if (!lecture.transcription?.charCount) {
+  } else if (lecture.status === 'done') {
     body = <p className="text-sm text-muted-foreground">W nagraniu nie rozpoznano mowy, więc nie ma czego podsumować.</p>
   } else {
-    // `done` bez podsumowania: wykład przetworzony przed włączeniem podsumowań.
-    body = (
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground">To nagranie nie ma jeszcze podsumowania.</p>
-        {startButton('Utwórz podsumowanie', SparklesIcon)}
-      </div>
-    )
+    body = <p className="text-sm text-muted-foreground">Podsumowanie powstanie automatycznie po transkrypcji.</p>
   }
 
   return (

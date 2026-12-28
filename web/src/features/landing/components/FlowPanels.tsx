@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react'
 import {
+  AppWindowIcon,
   AudioWaveformIcon,
-  CircleHelpIcon,
-  FileAudioIcon,
+  BookOpenIcon,
   FileTextIcon,
-  LaptopIcon,
+  GraduationCapIcon,
   MicIcon,
+  MonitorIcon,
   SparklesIcon,
   SquareIcon,
-  UploadIcon,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -38,7 +38,7 @@ const LEVELS = [0.35, 0.6, 0.85, 0.5, 0.95, 0.7, 0.4, 0.8, 0.55, 0.3, 0.65, 0.9,
 
 function RecorderPanel() {
   return (
-    <Panel caption="Nagrywasz wykład w przeglądarce i wysyłasz go jednym kliknięciem.">
+    <Panel caption="Nagrywasz wykład w przeglądarce, a nagranie wysyła się samo.">
       <div className="flex flex-col gap-5">
         <div className="flex gap-1.5" aria-hidden>
           <span className="size-3 rounded-full bg-muted-foreground/25" />
@@ -64,9 +64,6 @@ function RecorderPanel() {
         <div className="flex gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground">
             <SquareIcon className="size-3.5 fill-current" /> Zakończ
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm text-muted-foreground">
-            <UploadIcon className="size-3.5" /> Wgraj plik
           </span>
         </div>
         <p className="text-sm text-muted-foreground">✓ Wysłano: Bazy danych W7</p>
@@ -108,12 +105,12 @@ function Connectors({ direction }: { direction: 'down' | 'up' }) {
 
 function PipelinePanel() {
   return (
-    <Panel caption="Nagranie z mikrofonu albo gotowy plik: transkrypcja, podsumowanie i pytania do powtórki.">
+    <Panel caption="Dźwięk karty, okna albo mikrofonu: transkrypcja, podsumowanie i informacje o egzaminie.">
       <div className="flex flex-col">
         <div className="grid grid-cols-3">
+          <Node icon={AppWindowIcon} label="karta" />
+          <Node icon={MonitorIcon} label="okno" />
           <Node icon={MicIcon} label="mikrofon" />
-          <Node icon={LaptopIcon} label="przeglądarka" />
-          <Node icon={FileAudioIcon} label="plik audio" />
         </div>
         <Connectors direction="down" />
         <div className="mx-auto flex items-center gap-3 rounded-2xl bg-primary py-3 pl-3 pr-6 text-primary-foreground ring-6 ring-primary/15">
@@ -129,7 +126,7 @@ function PipelinePanel() {
         <div className="grid grid-cols-3">
           <Node icon={FileTextIcon} label="transkrypcja" />
           <Node icon={SparklesIcon} label="podsumowanie" />
-          <Node icon={CircleHelpIcon} label="powtórka" />
+          <Node icon={GraduationCapIcon} label="egzamin" />
         </div>
       </div>
     </Panel>
@@ -149,11 +146,11 @@ function SummaryPanel() {
           przyspieszają zapytania i jaki mają koszt przy zapisie.
         </p>
         <div className="flex flex-col gap-3">
-          <p className="font-medium">Do powtórki</p>
-          {['Kiedy indeks spowalnia zapis?', 'Czym B-drzewo różni się od hasha?'].map((q) => (
-            <p key={q} className="flex items-center gap-2.5">
-              <CircleHelpIcon className="size-4 shrink-0 text-primary" />
-              {q}
+          <p className="font-medium">Najważniejsze pojęcia</p>
+          {['Indeks B-drzewo', 'Koszt zapisu przy indeksie'].map((term) => (
+            <p key={term} className="flex items-center gap-2.5">
+              <BookOpenIcon className="size-4 shrink-0 text-primary" />
+              {term}
             </p>
           ))}
         </div>

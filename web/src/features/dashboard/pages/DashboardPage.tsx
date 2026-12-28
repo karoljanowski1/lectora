@@ -28,27 +28,23 @@ export function DashboardPage() {
   return (
     <>
       <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <div className="grid auto-rows-min gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Połączenie z API</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            {me.status === 'loading' && 'Łączenie z backendem…'}
-            {me.status === 'ok' && (
-              <>
-                Backend rozpoznał cię jako{' '}
-                <code className="font-mono text-foreground">{me.me.uid}</code>
-              </>
-            )}
-            {me.status === 'error' && (
-              <span className="text-destructive">Brak połączenia z API: {me.message}</span>
-            )}
-          </CardContent>
-        </Card>
-        <div className="min-h-32 rounded-xl border border-dashed bg-muted/50" />
-      </div>
-      <div className="min-h-[60vh] flex-1 rounded-xl border border-dashed bg-muted/50" />
+      <Card>
+        <CardHeader>
+          <CardTitle>Połączenie z API</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          {me.status === 'loading' && 'Łączenie z backendem…'}
+          {me.status === 'ok' && (
+            <>
+              Backend rozpoznał cię jako{' '}
+              <code className="font-mono text-foreground">{me.me.uid}</code>
+            </>
+          )}
+          {me.status === 'error' && (
+            <span className="text-destructive">Brak połączenia z API: {me.message}</span>
+          )}
+        </CardContent>
+      </Card>
     </>
   )
 }

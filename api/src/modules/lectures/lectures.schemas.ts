@@ -1,15 +1,7 @@
 import { z } from 'zod';
 
-/** Formaty, które przyjmujemy (decyzja 016; BatchRecognize dekoduje je przez autoDecodingConfig). */
-export const ALLOWED_AUDIO_TYPES = [
-  'audio/webm',
-  'audio/ogg',
-  'audio/mp4',
-  'audio/mpeg',
-  'audio/wav',
-  'audio/x-wav',
-  'audio/flac',
-] as const;
+/** Formaty, w których nagrywa przeglądarka: WebM/Opus, a w Safari MP4 (decyzja 016). */
+const ALLOWED_AUDIO_TYPES = ['audio/webm', 'audio/mp4'] as const;
 
 const title = z.string().trim().min(1).max(200);
 
@@ -20,8 +12,6 @@ export const createLectureSchema = z.object({
     .string()
     .transform((value) => value.split(';')[0].trim().toLowerCase())
     .pipe(z.enum(ALLOWED_AUDIO_TYPES, { error: 'Nieobsługiwany format audio' })),
-  /** Tylko przy wgrywaniu gotowego pliku. */
-  sizeBytes: z.number().int().positive().optional(),
 });
 export type CreateLecture = z.infer<typeof createLectureSchema>;
 

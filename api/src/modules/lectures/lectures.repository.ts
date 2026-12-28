@@ -29,11 +29,11 @@ export class LecturesRepository {
   }
 
   /** Najnowsze wykłady użytkownika. Wymaga indeksu ownerUid ASC + createdAt DESC (firestore.indexes.json). */
-  async listByOwner(ownerUid: string, limit = 50): Promise<Array<{ id: string; doc: LectureDoc }>> {
+  async listByOwner(ownerUid: string): Promise<Array<{ id: string; doc: LectureDoc }>> {
     const snapshot = await this.collection
       .where('ownerUid', '==', ownerUid)
       .orderBy('createdAt', 'desc')
-      .limit(limit)
+      .limit(50)
       .get();
     return snapshot.docs.map((d) => ({ id: d.id, doc: d.data() }));
   }

@@ -31,7 +31,7 @@ export const router = createBrowserRouter([
           { path: '/record', element: <RecordPage /> },
           { path: '/lectures', element: <LecturesPage /> },
           { path: '/lectures/:id', element: <LecturePage /> },
-          // Ścieżki, których jeszcze nie ma.
+          // Nieznane ścieżki.
           { path: '*', element: <NotFoundPage /> },
         ],
       },

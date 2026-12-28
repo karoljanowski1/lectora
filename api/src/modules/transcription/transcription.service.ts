@@ -7,7 +7,7 @@ import { PART_OVERLAP_SECONDS } from './audio-splitter.service.js';
 import { buildSegments, durationToSeconds, mergeWords, type TimedWord, type TranscriptSegment } from './transcript-segments.js';
 
 export type TranscriptionCheck =
-  | { state: 'running'; progressPercent: number | null }
+  | { state: 'running' }
   | { state: 'failed'; message: string }
   /** `outputUris`: JSON-y z wynikiem w `stt-output/`, w kolejności plików wejściowych. */
   | { state: 'succeeded'; outputUris: string[] };
@@ -65,7 +65,7 @@ export class TranscriptionService implements OnModuleDestroy {
     const [operation] = await this.client.batchRecognize({
       recognizer: this.recognizer,
       config: {
-        // WebM/Opus z MediaRecorder, MP4 i inne: Speech sam rozpoznaje format (decyzja 016).
+        // WebM/Opus z MediaRecorder, a w Safari MP4: Speech sam rozpoznaje format (decyzja 016).
         autoDecodingConfig: {},
         languageCodes: ['pl-PL'],
         model: this.model,
@@ -99,14 +99,9 @@ export class TranscriptionService implements OnModuleDestroy {
 
   private async checkOne(operationName: string, inputUris: string[]): Promise<TranscriptionCheck> {
     const operation = await this.client.checkBatchRecognizeProgress(operationName);
-    // gax typuje result i metadata luźno; to są BatchRecognizeResponse i OperationMetadata.
-    const metadata = operation.metadata as protos.google.cloud.speech.v2.IOperationMetadata | null;
+    // gax typuje result luźno; to jest BatchRecognizeResponse.
     const response = operation.result as protos.google.cloud.speech.v2.IBatchRecognizeResponse | null;
-    if (!operation.done) {
-      const files = metadata?.batchRecognizeMetadata?.transcriptionMetadata;
-      const percents = inputUris.map((uri) => files?.[uri]?.progressPercent ?? 0);
-      return { state: 'running', progressPercent: percents.reduce((sum, p) => sum + p, 0) / percents.length };
-    }
+    if (!operation.done) return { state: 'running' };
     if (operation.error) {
       return { state: 'failed', message: operation.error.message ?? 'Operacja BatchRecognize zakończona błędem' };
     }
@@ -128,7 +123,7 @@ export class TranscriptionService implements OnModuleDestroy {
   /**
    * Gdy są czasy słów: akapity z `buildSegments`, a tekst to akapity rozdzielone pustą linią.
    * Części dłuższego nagrania (`start` każdej) łączy `mergeWords`.
-   * Bez czasów (starsze wyniki): `alternatives[0]` z kolejnych fragmentów jako akapity.
+   * Bez czasów (nagranie transkrybowane w całości): `alternatives[0]` z kolejnych fragmentów jako akapity.
    */
   parseOutput(files: Array<{ json: string; start: number }>): ParsedTranscript {
     const parts = files.map(({ json, start }) => {

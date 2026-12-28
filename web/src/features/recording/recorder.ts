@@ -3,7 +3,7 @@
 //   obraz od razu odrzucamy, zapisujemy tylko audio;
 // - mikrofon (getUserMedia), np. wykład na sali.
 // Bez Reacta.
-// Kawałki idą do onChunk co CHUNK_MS; później podepnie się tu upload (decyzja 019: bez IndexedDB).
+// Kawałki idą do onChunk co CHUNK_MS, a stamtąd do uploadu (decyzja 019: tylko w pamięci).
 
 const CHUNK_MS = 10_000
 const BITS_PER_SECOND = 48_000

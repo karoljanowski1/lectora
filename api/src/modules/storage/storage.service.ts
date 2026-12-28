@@ -6,7 +6,7 @@ import { getStorage } from 'firebase-admin/storage';
 import type { Env } from '../../common/config/env.schema.js';
 import { FIREBASE_APP } from '../../common/firebase/firebase.module.js';
 
-export type ObjectInfo = { sizeBytes: number; contentType: string | null };
+export type ObjectInfo = { sizeBytes: number };
 
 /**
  * Cloud Storage przez klienta @google-cloud/storage z firebase-admin (to samo ADC co Firestore).
@@ -41,7 +41,7 @@ export class StorageService {
     const [exists] = await file.exists();
     if (!exists) return null;
     const [metadata] = await file.getMetadata();
-    return { sizeBytes: Number(metadata.size ?? 0), contentType: metadata.contentType ?? null };
+    return { sizeBytes: Number(metadata.size ?? 0) };
   }
 
   /**

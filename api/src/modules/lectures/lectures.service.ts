@@ -16,7 +16,6 @@ import { toLectureResponse, type LectureDoc, type LectureResponse } from './lect
 import type { LectureSummary } from '../summary/summary.schema.js';
 import type { TranscriptSegment } from '../transcription/transcript-segments.js';
 import {
-  canRetranscribe,
   canStartSummary,
   canStartTranscription,
   LectureProcessingService,
@@ -47,14 +46,10 @@ export class LecturesService {
   }
 
   /**
-   * Krok 1 z flow/record.md: dokument wykładu + sesja resumable w Cloud Storage.
+   * Początek uploadu (docs/flow/upload.md): dokument wykładu + sesja resumable w Cloud Storage.
    * Przeglądarka wysyła potem audio prosto do GCS, z pominięciem API (decyzja 018).
    */
   async create(ownerUid: string, input: CreateLecture, requestOrigin?: string): Promise<CreatedLecture> {
-    if (input.sizeBytes !== undefined && input.sizeBytes > this.maxUploadBytes) {
-      throw new PayloadTooLargeException(`Plik większy niż ${this.maxUploadBytes} bajtów`);
-    }
-
     const id = this.lectures.newId();
     const path = storagePaths.recording(ownerUid, id);
     // Origin tylko z listy CORS_ORIGINS: GCS zwróci nagłówki CORS dokładnie dla niego.
@@ -67,7 +62,7 @@ export class LecturesService {
       ownerUid,
       title: input.title,
       status: 'created',
-      audio: { path, contentType: input.contentType, sizeBytes: input.sizeBytes },
+      audio: { path, contentType: input.contentType },
       createdAt: now,
       updatedAt: now,
     };
@@ -110,7 +105,7 @@ export class LecturesService {
   }
 
   /**
-   * Krok 4 i 5: przeglądarka zamknęła sesję resumable, więc obiekt powinien być w buckecie.
+   * Przeglądarka zamknęła sesję resumable, więc obiekt powinien być w buckecie.
    * Potwierdzamy plik i od razu uruchamiamy transkrypcję. Idempotentne: front ponawia to
    * wywołanie, więc gdy transkrypcja już trwa, zwracamy aktualny stan zamiast 409.
    */
@@ -140,7 +135,7 @@ export class LecturesService {
     return toLectureResponse(id, started);
   }
 
-  /** Krok 6 i 7: front woła co kilka sekund, dopóki status to `transcribing` albo `summarizing` (decyzja 012). */
+  /** Polling (docs/flow/transcript.md): front woła co kilka sekund, dopóki status to `transcribing` albo `summarizing` (decyzja 012). */
   async refresh(ownerUid: string, id: string): Promise<LectureResponse> {
     const doc = await this.getOwned(ownerUid, id);
     return toLectureResponse(id, await this.processing.advance(id, doc));
@@ -148,8 +143,9 @@ export class LecturesService {
 
   /**
    * Ponowienie etapu, który się nie udał albo nie ruszył:
-   * - transkrypcja: po błędzie, dla nagrania sprzed fazy 3 albo gdy wisi w `transcribing` ponad godzinę;
-   * - podsumowanie: po błędzie, dla wykładu sprzed fazy 4 (`done` bez podsumowania) albo gdy utknęło.
+   * - transkrypcja: po błędzie, gdy upload jest potwierdzony, a start się nie odbył, albo gdy wisi
+   *   w `transcribing` ponad godzinę;
+   * - podsumowanie: po błędzie albo gdy utknęło.
    * Podsumowanie liczy się w tym żądaniu, więc odpowiedź może przyjść po kilkunastu sekundach.
    */
   async retry(ownerUid: string, id: string): Promise<LectureResponse> {
@@ -162,18 +158,6 @@ export class LecturesService {
     return toLectureResponse(id, result);
   }
 
-  /**
-   * Transkrypcja od nowa dla gotowego wykładu bez znaczników czasu (decyzja 027). Płatna jak
-   * pierwsza (całe nagranie przez BatchRecognize), potem nowe podsumowanie.
-   */
-  async retranscribe(ownerUid: string, id: string): Promise<LectureResponse> {
-    const doc = await this.getOwned(ownerUid, id);
-    if (!canRetranscribe(doc)) throw new ConflictException('Ten wykład ma już znaczniki czasu albo jest w trakcie przetwarzania');
-    const started = await this.processing.startTranscription(id, canRetranscribe);
-    if (!started) throw new NotFoundException('Lecture not found');
-    return toLectureResponse(id, started);
-  }
-
   /** Treść podsumowania Gemini (decyzja 024). */
   async getSummary(ownerUid: string, id: string): Promise<LectureSummary> {
     const doc = await this.getOwned(ownerUid, id);
@@ -183,7 +167,7 @@ export class LecturesService {
 
   /**
    * Tekst transkrypcji z `transcripts/{uid}/{id}.txt` i akapity z czasem z `.segments.json`
-   * (decyzja 027; `null` dla transkrypcji sprzed niej). Nie trzymamy ich w Firestore.
+   * (decyzja 027; `null`, gdy ich nie ma). Nie trzymamy ich w Firestore.
    */
   async getTranscript(
     ownerUid: string,

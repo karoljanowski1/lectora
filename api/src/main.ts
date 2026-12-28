@@ -9,7 +9,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     instrument: ObserveInstrument,
     // Na Cloud Run JSON w stdout: Cloud Logging zapisze go jako jsonPayload (message, context, params).
-    // Pole poziomu nazywa się `level`, nie `severity`, więc mapowanie poziomów to faza 5.
+    // Pole poziomu nazywa się `level`, nie `severity`, więc wszystkie wpisy mają poziom DEFAULT (docs/TODO.md).
     // Lokalnie czytelny tekst.
     logger: new ConsoleLogger({ json: process.env.NODE_ENV === 'production' }),
   });

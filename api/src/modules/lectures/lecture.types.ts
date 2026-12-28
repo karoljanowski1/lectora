@@ -3,7 +3,7 @@ import type { Timestamp } from 'firebase-admin/firestore';
 import type { LectureSummary } from '../summary/summary.schema.js';
 
 /**
- * Cykl życia wykładu (docs/flow/record.md): created → transcribing → summarizing → done,
+ * Cykl życia wykładu (docs/architecture/backend.md): created → transcribing → summarizing → done,
  * a przy błędzie `failed` z etapem w `error.stage` (decyzje 023 i 024).
  */
 export type LectureStatus = 'created' | 'transcribing' | 'summarizing' | 'done' | 'failed';
@@ -18,11 +18,9 @@ export type TranscriptionInfo = {
   parts?: Array<{ path: string; start: number }>;
   finishedAt?: Timestamp;
   transcriptPath?: string;
-  /** Akapity z czasem (`transcripts/{uid}/{id}.segments.json`). Brak = transkrypcja sprzed decyzji 027. */
+  /** Akapity z czasem (`transcripts/{uid}/{id}.segments.json`). Brak = Speech nie zwrócił czasów słów. */
   segmentsPath?: string;
   charCount?: number;
-  /** Poprzednia gotowa transkrypcja, tylko w trakcie ponownej (decyzja 027): wraca przy błędzie. */
-  previous?: Omit<TranscriptionInfo, 'previous'>;
 };
 
 /** Dokument `lectures/{id}` w Firestore. Klient go nie widzi (reguły blokują, decyzja 014). */
@@ -36,7 +34,7 @@ export type LectureDoc = {
     /** Ścieżka obiektu w buckecie: recordings/{uid}/{id}/audio. */
     path: string;
     contentType: string;
-    /** Rozmiar zadeklarowany przy wgrywaniu pliku, a po upload-complete rzeczywisty. */
+    /** Rozmiar obiektu w buckecie, zapisywany przy upload-complete. */
     sizeBytes?: number;
     /** Kiedy upload-complete potwierdził obiekt w buckecie. */
     uploadedAt?: Timestamp;
@@ -70,8 +68,6 @@ export type LectureResponse = {
     startedAt: string;
     finishedAt: string | null;
     charCount: number | null;
-    /** Czy transkrypcja ma akapity ze znacznikami czasu (decyzja 027). */
-    hasTimestamps: boolean;
   } | null;
   /** Stan podsumowania; samą treść zwraca `GET /lectures/:id/summary`. */
   summary: { startedAt: string; finishedAt: string | null; model: string | null } | null;
@@ -96,7 +92,6 @@ export function toLectureResponse(id: string, doc: LectureDoc): LectureResponse 
           startedAt: doc.transcription.startedAt.toDate().toISOString(),
           finishedAt: doc.transcription.finishedAt?.toDate().toISOString() ?? null,
           charCount: doc.transcription.charCount ?? null,
-          hasTimestamps: doc.transcription.segmentsPath !== undefined,
         }
       : null,
     summary: doc.summary

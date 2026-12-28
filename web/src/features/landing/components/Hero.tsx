@@ -13,7 +13,7 @@ export function Hero() {
       </h1>
       <p className="mt-6 max-w-2xl text-lg text-balance text-muted-foreground">
         Nagraj wykład w przeglądarce. Po zakończeniu dostajesz w panelu transkrypcję,
-        podsumowanie i pytania do powtórki.
+        podsumowanie i najważniejsze pojęcia.
       </p>
       <Button asChild size="lg" className="mt-8 h-12 rounded-xl px-7 text-base">
         <Link to="/register">Załóż konto</Link>

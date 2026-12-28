@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ApiError } from '@google/genai';
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { Timestamp } from 'firebase-admin/firestore';
 
 import { StorageService } from '../storage/storage.service.js';
 import { storagePaths } from '../storage/storage.paths.js';
@@ -8,7 +8,7 @@ import { SummaryService, SummaryTransientError } from '../summary/summary.servic
 import type { TranscriptSegment } from '../transcription/transcript-segments.js';
 import { AudioSplitterService, type AudioPart } from '../transcription/audio-splitter.service.js';
 import { TranscriptionService } from '../transcription/transcription.service.js';
-import type { LectureDoc, TranscriptionInfo } from './lecture.types.js';
+import type { LectureDoc } from './lecture.types.js';
 import { LecturesRepository } from './lectures.repository.js';
 
 const errorMessage = (error: unknown) =>
@@ -44,36 +44,12 @@ export function canStartTranscription(doc: LectureDoc, now = Date.now()): boolea
 }
 
 /**
- * Ponowna transkrypcja gotowego wykładu sprzed decyzji 027, żeby dostał akapity ze znacznikami
- * czasu. Tylko `done` bez `segmentsPath`. Gotowe podsumowanie zostaje, a przy błędzie wraca
- * poprzednia transkrypcja.
- */
-export function canRetranscribe(doc: LectureDoc): boolean {
-  return (
-    doc.status === 'done' &&
-    !!doc.audio.uploadedAt &&
-    !!doc.transcription?.transcriptPath &&
-    !!doc.transcription.charCount &&
-    !doc.transcription.segmentsPath
-  );
-}
-
-/** Gotowa transkrypcja, do której wracamy, gdy ponowna się nie uda (`failIf`). */
-function previousTranscription(doc: LectureDoc): Pick<TranscriptionInfo, 'previous'> {
-  if (!doc.transcription) return {};
-  const { previous, ...current } = doc.transcription;
-  if (previous) return { previous };
-  return current.transcriptPath ? { previous: current } : {};
-}
-
-/**
- * Czy można (ponownie) zrobić podsumowanie: transkrypcja z tekstem jest gotowa, a podsumowanie
- * się nie udało, nie istnieje (wykłady sprzed fazy 4) albo utknęło w `summarizing`.
+ * Czy można ponownie zrobić podsumowanie: transkrypcja z tekstem jest gotowa, a podsumowanie
+ * się nie udało albo utknęło w `summarizing`.
  */
 export function canStartSummary(doc: LectureDoc, now = Date.now()): boolean {
   if (!doc.transcription?.transcriptPath || !doc.transcription.charCount) return false;
   if (doc.status === 'failed') return doc.error?.stage === 'summary';
-  if (doc.status === 'done') return !doc.summary?.finishedAt;
   if (doc.status === 'summarizing' && doc.summary) {
     return now - doc.summary.startedAt.toMillis() > SUMMARY_TAKEOVER_MS;
   }
@@ -97,21 +73,18 @@ export class LectureProcessingService {
   ) {}
 
   /**
-   * Krok 5: BatchRecognize dla nagrania. Najpierw rezerwacja w transakcji (status
+   * BatchRecognize dla nagrania. Najpierw rezerwacja w transakcji (status
    * `transcribing`, znacznik `startedAt`), dopiero potem wywołanie Speech, więc dwa
    * równoległe żądania nie uruchomią dwóch płatnych operacji. Gdy start się nie uda:
    * `failed` z `error.stage: transcription`; potwierdzony upload zostaje.
    */
-  async startTranscription(
-    id: string,
-    allowed: (doc: LectureDoc) => boolean = canStartTranscription,
-  ): Promise<LectureDoc | null> {
+  async startTranscription(id: string): Promise<LectureDoc | null> {
     const startedAt = Timestamp.now();
     const reserved = await this.lectures.transition(id, (current) =>
-      allowed(current)
+      canStartTranscription(current)
         ? {
             status: 'transcribing',
-            transcription: { startedAt, ...previousTranscription(current) },
+            transcription: { startedAt },
             error: null,
             updatedAt: startedAt,
           }
@@ -127,8 +100,7 @@ export class LectureProcessingService {
     const partsPrefix = storagePaths.sttInput(doc.ownerUid, id, startedAt.toMillis());
     let started = false;
     try {
-      const retranscribing = !!previousTranscription(doc).previous;
-      const { parts, wordTimes } = await this.splitForWordTimes(id, doc, partsPrefix, retranscribing);
+      const { parts, wordTimes } = await this.splitForWordTimes(id, doc, partsPrefix);
       const operationNames = await this.transcription.start(
         (parts ?? [doc.audio]).map(({ path }) => this.storage.gsUri(path)),
         this.storage.gsUri(storagePaths.sttOutput(doc.ownerUid, id)),
@@ -157,20 +129,18 @@ export class LectureProcessingService {
 
   /**
    * Czasy słów działają dla plików do 20 minut, więc dłuższe nagranie dzielimy (decyzja 028).
-   * Gdy podział się nie uda, nowe nagranie transkrybujemy bez czasów: tekst jest ważniejszy.
-   * Ponowna transkrypcja jest tylko po czasy, więc wtedy błąd idzie dalej.
+   * Gdy podział się nie uda, transkrybujemy całość bez czasów: tekst jest ważniejszy.
+   * Speech przyjmuje wtedy pliki do godziny, dłuższe nagranie skończy jako `failed`.
    */
   private async splitForWordTimes(
     id: string,
     doc: LectureDoc,
     prefix: string,
-    timesRequired: boolean,
   ): Promise<{ parts: AudioPart[] | null; wordTimes: boolean }> {
     try {
       return { parts: await this.splitter.split(doc.audio, prefix), wordTimes: true };
     } catch (error) {
       this.logger.error('Nie udało się podzielić nagrania', { lectureId: id, error: errorMessage(error) });
-      if (timesRequired) throw new Error('Nie udało się przygotować nagrania do znaczników czasu');
       await this.deleteParts(prefix);
       return { parts: null, wordTimes: false };
     }
@@ -184,7 +154,7 @@ export class LectureProcessingService {
   }
 
   /**
-   * Krok 6 i 7, przy każdym `refresh`: posuwa transkrypcję, a po niej podsumowanie.
+   * Przy każdym `refresh`: posuwa transkrypcję, a po niej podsumowanie.
    * `summarizing` porzucone przez przerwane żądanie przejmuje po `SUMMARY_TAKEOVER_MS`.
    */
   async advance(id: string, doc: LectureDoc): Promise<LectureDoc> {
@@ -195,7 +165,7 @@ export class LectureProcessingService {
   }
 
   /**
-   * Krok 7: rezerwuje podsumowanie w transakcji (status `summarizing`, znacznik `startedAt`)
+   * Rezerwuje podsumowanie w transakcji (status `summarizing`, znacznik `startedAt`)
    * i liczy je od razu. Dla `retry` i przejęcia porzuconego `summarizing`.
    */
   async startSummary(id: string): Promise<LectureDoc | null> {
@@ -210,7 +180,7 @@ export class LectureProcessingService {
     return this.runSummary(id, startedAt, reserved.doc);
   }
 
-  /** Krok 6: sprawdza operację STT; po sukcesie zapisuje tekst w buckecie i przechodzi do podsumowania. */
+  /** Sprawdza operację STT; po sukcesie zapisuje tekst w buckecie i przechodzi do podsumowania. */
   private async advanceTranscription(id: string, doc: LectureDoc): Promise<LectureDoc> {
     if (doc.status !== 'transcribing' || !doc.transcription) return doc;
     const { operationName, startedAt } = doc.transcription;
@@ -271,14 +241,7 @@ export class LectureProcessingService {
     const current = await this.lectures.get(id);
     if (!current || !isThisRun(current)) return current ?? doc;
 
-    // Ponowna transkrypcja bez czasów słów (albo pusta) nic nie daje: zostaje poprzednia.
-    if (current.transcription?.previous && !segments) {
-      return this.failIf(id, isThisRun, 'transcription', 'Speech-to-Text nie zwrócił znaczników czasu', doc);
-    }
-
-    const transcriptPath = current.transcription?.previous
-      ? storagePaths.retranscript(doc.ownerUid, id)
-      : storagePaths.transcript(doc.ownerUid, id);
+    const transcriptPath = storagePaths.transcript(doc.ownerUid, id);
     // Zapis pliku jest idempotentny, więc dwa równoległe refresh mogą go nadpisać bez szkody.
     await this.storage.writeText(transcriptPath, text);
     const segmentsPath = segments ? storagePaths.transcriptSegments(doc.ownerUid, id) : null;
@@ -287,18 +250,15 @@ export class LectureProcessingService {
     // Pusta transkrypcja (cisza, sam dźwięk bez mowy): nie ma czego podsumować, od razu `done`.
     const hasText = text.trim().length > 0;
     const now = Timestamp.now();
-    // Ponowna transkrypcja wykładu z gotowym podsumowaniem: nie liczymy go drugi raz.
-    const needsSummary = hasText && !current.summary?.content;
     const { applied } = await this.lectures.transition(id, (latest) =>
       isThisRun(latest)
         ? {
-            status: needsSummary ? 'summarizing' : 'done',
-            'transcription.previous': FieldValue.delete(),
+            status: hasText ? 'summarizing' : 'done',
             'transcription.finishedAt': now,
             'transcription.transcriptPath': transcriptPath,
             'transcription.charCount': text.length,
             ...(segmentsPath ? { 'transcription.segmentsPath': segmentsPath } : {}),
-            ...(needsSummary ? { summary: { startedAt: now } } : {}),
+            ...(hasText ? { summary: { startedAt: now } } : {}),
             error: null,
             updatedAt: now,
           }
@@ -306,7 +266,7 @@ export class LectureProcessingService {
     );
     if (!applied) return (await this.lectures.get(id)) ?? doc;
     this.logger.log('Transkrypcja gotowa', { lectureId: id, charCount: text.length, paragraphs: segments?.length ?? null });
-    if (!needsSummary) return (await this.lectures.get(id)) ?? doc;
+    if (!hasText) return (await this.lectures.get(id)) ?? doc;
     // Podsumowanie w tym samym żądaniu: tekst jest już w pamięci, bez czekania na następny refresh.
     return this.runSummary(id, now, (await this.lectures.get(id)) ?? doc, text);
   }
@@ -356,10 +316,7 @@ export class LectureProcessingService {
     return (await this.lectures.get(id)) ?? doc;
   }
 
-  /**
-   * `failed` tylko wtedy, gdy wykład nadal dotyczy tego uruchomienia (`isRun`). Nieudana ponowna
-   * transkrypcja nie psuje wykładu: wraca poprzednia i status `done`, a `error` mówi, co się stało.
-   */
+  /** `failed` tylko wtedy, gdy wykład nadal dotyczy tego uruchomienia (`isRun`). */
   private async failIf(
     id: string,
     isRun: (current: LectureDoc) => boolean,
@@ -370,10 +327,7 @@ export class LectureProcessingService {
     const now = Timestamp.now();
     await this.lectures.transition(id, (current) => {
       if (!isRun(current)) return null;
-      const error = { stage, message, at: now };
-      const previous = stage === 'transcription' ? current.transcription?.previous : undefined;
-      if (previous) return { status: 'done', transcription: previous, error, updatedAt: now };
-      return { status: 'failed', error, updatedAt: now };
+      return { status: 'failed', error: { stage, message, at: now }, updatedAt: now };
     });
     return (await this.lectures.get(id)) ?? fallback;
   }

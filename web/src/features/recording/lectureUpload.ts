@@ -2,7 +2,7 @@ import { completeUpload, createLecture } from '@/features/lectures/api'
 import { ResumableUploader, type UploadProgress } from '@/features/recording/upload'
 
 // Cały upload jednego nagrania: POST /lectures → paczki do GCS → upload-complete
-// (docs/flow/record.md, kroki 1, 3 i 4). Bez Reacta, więc trwa dalej po wyjściu ze strony.
+// (docs/flow/upload.md). Bez Reacta, więc trwa dalej po wyjściu ze strony.
 
 export type UploadPhase =
   | 'creating' // POST /lectures

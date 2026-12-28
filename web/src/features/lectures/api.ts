@@ -15,8 +15,6 @@ export interface Lecture {
     startedAt: string
     finishedAt: string | null
     charCount: number | null
-    /** Akapity ze znacznikami czasu (decyzja 027). */
-    hasTimestamps: boolean
   } | null
   /** Stan podsumowania Gemini; treść z GET /lectures/:id/summary. */
   summary: { startedAt: string; finishedAt: string | null; model: string | null } | null
@@ -45,8 +43,8 @@ export const getLecture = (id: string) => api<Lecture>(`/lectures/${id}`)
 export const refreshLecture = (id: string) => api<Lecture>(`/lectures/${id}/refresh`, { method: 'POST' })
 
 /**
- * Ponawia etap, który się nie udał albo nie ruszył: transkrypcję (błąd, nagranie sprzed fazy 3)
- * albo podsumowanie (błąd, wykład sprzed fazy 4). Podsumowanie liczy się w tym żądaniu (kilka sekund).
+ * Ponawia etap, który się nie udał albo utknął: transkrypcję albo podsumowanie.
+ * Podsumowanie liczy się w tym żądaniu (kilka sekund).
  */
 export const retryLecture = (id: string) => api<Lecture>(`/lectures/${id}/retry`, { method: 'POST' })
 
@@ -66,12 +64,9 @@ export interface TranscriptSegment {
   text: string
 }
 
-/** `segments: null` dla transkrypcji sprzed znaczników czasu. */
+/** `segments: null` dla transkrypcji bez znaczników czasu. */
 export const getTranscript = (id: string) =>
   api<{ text: string; segments: TranscriptSegment[] | null }>(`/lectures/${id}/transcript`)
-
-/** Ponowna transkrypcja gotowego wykładu, żeby dostał znaczniki czasu (płatna jak pierwsza). */
-export const retranscribeLecture = (id: string) => api<Lecture>(`/lectures/${id}/retranscribe`, { method: 'POST' })
 
 export const getAudioUrl = (id: string) => api<AudioUrl>(`/lectures/${id}/audio-url`)
 
@@ -79,7 +74,7 @@ export const getAudioUrl = (id: string) => api<AudioUrl>(`/lectures/${id}/audio-
 export const updateLecture = (id: string, changes: { title?: string; subject?: string | null }) =>
   api<Lecture>(`/lectures/${id}`, { method: 'PATCH', body: JSON.stringify(changes) })
 
-export const createLecture = (input: { title: string; contentType: string; sizeBytes?: number }) =>
+export const createLecture = (input: { title: string; contentType: string }) =>
   api<CreatedLecture>('/lectures', { method: 'POST', body: JSON.stringify(input) })
 
 export const completeUpload = (id: string) =>

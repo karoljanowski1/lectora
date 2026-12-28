@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckIcon, ClockIcon, CopyIcon, Loader2Icon, RotateCcwIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, Loader2Icon, RotateCcwIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -7,7 +7,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   getLecture,
   getTranscript,
-  retranscribeLecture,
   retryLecture,
   type Lecture,
   type TranscriptSegment,
@@ -53,9 +52,6 @@ export function TranscriptTab({
   return (
     <Card className="overflow-visible">
       <CardContent className="flex flex-col gap-4">
-        {ready && lecture.status === 'done' && !!lecture.transcription?.charCount && !lecture.transcription.hasTimestamps && (
-          <AddTimestamps lecture={lecture} onChange={onChange} />
-        )}
         {ready ? (
           <TranscriptText lectureId={lecture.id} playback={playback} />
         ) : (
@@ -63,45 +59,6 @@ export function TranscriptTab({
         )}
       </CardContent>
     </Card>
-  )
-}
-
-/** Transkrypcja sprzed znaczników czasu: można ją zrobić od nowa (POST /retranscribe). */
-function AddTimestamps({ lecture, onChange }: { lecture: Lecture; onChange: (lecture: Lecture) => void }) {
-  const [starting, setStarting] = useState(false)
-  const [requestError, setError] = useState<string | null>(null)
-  // Nieudana ponowna transkrypcja: wykład zostaje `done` ze starym tekstem, a błąd jest w `error`.
-  const error =
-    requestError ??
-    (lecture.error?.stage === 'transcription' ? `Nie udało się dodać znaczników: ${lecture.error.message}` : null)
-  const start = async () => {
-    setStarting(true)
-    setError(null)
-    try {
-      onChange(await retranscribeLecture(lecture.id))
-    } catch (err) {
-      setError(errorMessage(err))
-      getLecture(lecture.id).then(onChange, () => {})
-    } finally {
-      setStarting(false)
-    }
-  }
-  return (
-    <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-muted-foreground">
-        Ta transkrypcja nie ma akapitów ani znaczników czasu. Można ją zrobić od nowa (kilka minut), podsumowanie
-        zostanie.
-      </p>
-      <Button size="sm" variant="outline" className="shrink-0 gap-2" onClick={() => void start()} disabled={starting}>
-        {starting ? <Loader2Icon className="size-4 animate-spin" /> : <ClockIcon className="size-4" />}
-        Dodaj znaczniki czasu
-      </Button>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
   )
 }
 
@@ -157,7 +114,7 @@ function TranscriptPending({ lecture, onChange }: { lecture: Lecture; onChange: 
       </div>
     )
   } else {
-    // `created` z wysłanym nagraniem: nagrane przed włączeniem transkrypcji.
+    // `created` z wysłanym nagraniem: start transkrypcji się nie odbył (np. restart serwera).
     body = (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">To nagranie nie ma jeszcze transkrypcji.</p>

@@ -25,12 +25,7 @@ const FFMPEG_TIMEOUT_MS = 90_000;
 /** Kontener części taki jak nagrania: ffmpeg kopiuje strumień bez dekodowania. */
 const EXTENSIONS: Record<string, string> = {
   'audio/webm': 'webm',
-  'audio/ogg': 'ogg',
   'audio/mp4': 'mp4',
-  'audio/mpeg': 'mp3',
-  'audio/wav': 'wav',
-  'audio/x-wav': 'wav',
-  'audio/flac': 'flac',
 };
 
 /** Część nagrania w buckecie i jej początek (s) w całym nagraniu. */
