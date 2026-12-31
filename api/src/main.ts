@@ -2,12 +2,11 @@ import { ConsoleLogger, StandardSchemaValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 
-import { AppModule, ObserveInstrument } from './app.module.js';
+import { AppModule } from './app.module.js';
 import type { Env } from './common/config/env.schema.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
     // Na Cloud Run JSON w stdout: Cloud Logging zapisze go jako jsonPayload (message, context, params).
     // Pole poziomu nazywa się `level`, nie `severity`, więc wszystkie wpisy mają poziom DEFAULT.
     // Lokalnie czytelny tekst.
