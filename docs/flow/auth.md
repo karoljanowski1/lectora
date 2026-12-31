@@ -60,4 +60,4 @@ Weryfikacja nie wymaga żadnej roli IAM ani klucza, bo klucze publiczne Google s
 
 Guard sprawdza, **kim** jest użytkownik. To, czy wykład należy do niego, sprawdza `LecturesService`: porównuje `ownerUid` dokumentu z `uid`. Cudzy wykład daje `404`, a nie `403`, żeby nie zdradzać, że istnieje.
 
-`GET /me` zwraca `{ uid, email }`. Pokazuje, że cały łańcuch działa, i korzysta z niego dashboard.
+`GET /me` zwraca `{ uid, email }`. Służy do sprawdzenia, że cały łańcuch działa; frontend z niego nie korzysta.

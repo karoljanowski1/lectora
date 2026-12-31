@@ -108,7 +108,7 @@ Tekst jest w Cloud Storage, a nie w Firestore, bo dokument Firestore ma limit 1 
 
 ## Jak trafia na stronę
 
-1. Strona wykładu i lista nagrań (hook `useLecturePolling`) co 10 s wołają `POST /lectures/:id/refresh`, dopóki status to `transcribing` albo `summarizing`. Po błędzie sieci pytają rzadziej (najwyżej co minutę).
+1. Strona wykładu, dashboard i lista nagrań (hook `useLecturePolling`) co 10 s wołają `POST /lectures/:id/refresh`, dopóki status to `transcribing` albo `summarizing`. Po błędzie sieci pytają rzadziej (najwyżej co minutę).
 2. Po zakończeniu tab „Transkrypcja” pobiera `GET /lectures/:id/transcript` → `{ text, segments }`. Backend sprawdza właściciela i czyta oba pliki z bucketu.
 3. Każdy akapit ma znacznik czasu `m:ss`, a po godzinie `h:mm:ss`. Klik przewija nagranie, a odtwarzany akapit jest podświetlony.
 4. Wyszukiwarka nie zwraca uwagi na wielkość liter i polskie znaki, a przy trafieniu pokazuje jego czas.
