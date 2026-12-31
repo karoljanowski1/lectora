@@ -33,7 +33,7 @@ Każdy folder w `features/` ma własne strony (`pages/`) i komponenty. Zapytania
 |---|---|---|
 | `/` | strona główna | każdy |
 | `/login`, `/register` | logowanie, rejestracja | niezalogowani |
-| `/dashboard` | bez nagrań: „Nagraj pierwszy wykład”; z nagraniami: karta „Nagraj wykład” i lista wykładów | zalogowani |
+| `/dashboard` | karta nagrywania i lista wykładów | zalogowani |
 | `/record` | nagrywanie | zalogowani |
 | `/lectures` | lista nagrań | zalogowani |
 | `/lectures/:id` | wykład: Nagranie, Transkrypcja, Podsumowanie | zalogowani |
