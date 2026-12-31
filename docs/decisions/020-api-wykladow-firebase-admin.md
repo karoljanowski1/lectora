@@ -18,7 +18,7 @@ Lista endpointów: [backend.md](../architecture/backend.md#api)
 
 ## Konsekwencje
 - Jedna wersja bibliotek Google. Aktualizacja `firebase-admin` podnosi też klientów Firestore i Storage.
-- Usunięty obiekt zostaje w buckecie jako soft-deleted przez 7 dni (domyślna polityka) i przez ten czas zajmuje płatne miejsce ([TODO](../TODO.md)).
+- Usunięcie jest natychmiastowe i nieodwracalne: soft delete na buckecie jest wyłączony.
 - Lista wymaga indeksu złożonego `ownerUid ASC, createdAt DESC`. Po pierwszym wdrożeniu budował się kilka minut i w tym czasie `GET /lectures` zwracał `500` (`FAILED_PRECONDITION`).
 - Usunięcie wykładu, którego upload jeszcze trwa, nie zamyka sesji. Przeglądarka może ją dokończyć i zostawić plik bez dokumentu. To rzadki przypadek.
 - Przy nagrywaniu rozmiar nie jest znany z góry, więc za duży plik jest usuwany dopiero przy `upload-complete`.

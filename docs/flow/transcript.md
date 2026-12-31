@@ -98,7 +98,7 @@ W teście zadziałało obejście z automatycznym wykrywaniem języka (`languageC
 
 | Co | Gdzie |
 |---|---|
-| Surowy wynik Speech | `stt-output/{uid}/{id}/….json` |
+| Surowy wynik Speech | `stt-output/{uid}/{id}/….json`, kasowany po 30 dniach |
 | Tekst | `transcripts/{uid}/{id}.txt` |
 | Akapity z czasem | `transcripts/{uid}/{id}.segments.json`: `[{ "start": 125.0, "end": 176.9, "text": "…" }]` |
 | Nazwa operacji, ścieżki, liczba znaków | Firestore, `lectures/{id}.transcription` |
@@ -113,7 +113,7 @@ Tekst jest w Cloud Storage, a nie w Firestore, bo dokument Firestore ma limit 1 
 3. Każdy akapit ma znacznik czasu `m:ss`, a po godzinie `h:mm:ss`. Klik przewija nagranie, a odtwarzany akapit jest podświetlony.
 4. Wyszukiwarka nie zwraca uwagi na wielkość liter i polskie znaki, a przy trafieniu pokazuje jego czas.
 
-**Przetwarzanie posuwa się tylko wtedy, gdy ktoś ma otwartą stronę wykładu albo listę nagrań.** Zadanie w Google i tak się skończy, a wynik poczeka w buckecie do następnego wejścia.
+**Przetwarzanie posuwa się tylko wtedy, gdy ktoś ma otwartą stronę wykładu albo listę nagrań.** Zadanie w Google i tak się skończy, a wynik poczeka w buckecie do następnego wejścia, najwyżej 30 dni (potem kasuje go reguła cyklu życia).
 
 ## Błędy i ponawianie
 

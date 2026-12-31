@@ -18,7 +18,6 @@ Przetwarzanie posuwa się do przodu tylko w ramach żądań HTTP:
 - Prosto, bez dodatkowych usług i bez publicznych endpointów dla zdarzeń.
 - Jeśli użytkownik zamknie kartę, przetwarzanie stoi do jego powrotu. Operacja STT i tak kończy się po stronie Google, a wynik czeka w buckecie. Dla projektu zaliczeniowego to akceptowalne.
 - Żądanie `refresh`, które robi podsumowanie, trwa do ~1 min. Timeout Cloud Run ustawiamy na 300 s.
-- Ścieżka rozwoju: Cloud Scheduler wołający `refresh` dla wiszących wykładów albo Eventarc na zapis wyniku STT do bucketu. Wymaga włączenia nowych API i osobnej decyzji.
 
 ## Odrzucone alternatywy
 - Eventarc na zapis pliku w GCS: wymaga `eventarc` i `pubsub`, dodatkowego konta usługi i weryfikacji tokenów OIDC w Nest.

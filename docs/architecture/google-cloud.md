@@ -91,15 +91,16 @@ Model dokumentu: [backend.md](backend.md#dokument-wykładu)
   | Uniform bucket-level access | włączone | dostęp tylko przez IAM, bez osobnych uprawnień na plikach |
   | Public access prevention | wymuszone | niczego nie da się upublicznić |
   | Klasa | Standard | pliki są często czytane |
-  | Soft delete | 7 dni (domyślne) | usunięty plik da się przywrócić |
+  | Soft delete | wyłączone (`--clear-soft-delete`) | usunięte nagranie znika od razu, bez możliwości przywrócenia |
   | CORS | `infra/storage-cors.json` | `PUT` z naszego frontendu |
+  | Cykl życia | `infra/storage-lifecycle.json` | pliki w `stt-output/` kasowane po 30 dniach |
 
 - **Układ:**
 
   ```
   recordings/{uid}/{id}/audio             nagranie
   stt-input/{uid}/{id}/{run}/N.webm       części długiego nagrania, tymczasowe ({run}: czas startu w ms)
-  stt-output/{uid}/{id}/….json            surowy wynik Speech
+  stt-output/{uid}/{id}/….json            surowy wynik Speech, kasowany po 30 dniach
   transcripts/{uid}/{id}.txt              tekst
   transcripts/{uid}/{id}.segments.json    akapity z czasem
   ```
@@ -107,7 +108,7 @@ Model dokumentu: [backend.md](backend.md#dokument-wykładu)
 - **Dostęp:**
   - `lectora-api@`: `roles/storage.objectAdmin` tylko na tym buckecie, nie na całym projekcie;
   - przeglądarka: tylko przez adres od backendu, czyli sesję uploadu (zapis jednego pliku) albo podpisany URL (odczyt jednego pliku przez 30 minut);
-  - właściciel i edytorzy projektu, przez role domyślne. Do edytorów należy domyślne konto Compute, na którym działa Cloud Build ([TODO](../TODO.md)).
+  - właściciel i edytorzy projektu, przez role domyślne. Do edytorów należy domyślne konto Compute, na którym działa Cloud Build.
 - **Kod** (`storage.service.ts`): `createResumableUpload`, `getSignedUrl`, `getMetadata`, `download`, `save`, `deleteFiles`.
 
 Szczegóły: [flow/upload.md](../flow/upload.md), [flow/listen.md](../flow/listen.md)
@@ -166,7 +167,7 @@ W projekcie są też konta, których kod nie używa: `firebase-adminsdk-fbsvc@` 
 
 - **Po co:** `gcloud run deploy --source api` wysyła katalog `api/` do Cloud Build, który buduje obraz z `api/Dockerfile`. Obraz trafia do repozytorium `cloud-run-source-deploy` w Artifact Registry, a stamtąd bierze go Cloud Run. Docker lokalnie nie jest potrzebny.
 - **Konfiguracja:** `api/Dockerfile` (`node:24-slim` z doinstalowanym ffmpeg), `api/.gcloudignore`.
-- **Dostęp:** Cloud Build działa na domyślnym koncie Compute z rolą `roles/editor`. To za dużo, do poprawy ([TODO](../TODO.md)).
+- **Dostęp:** Cloud Build działa na domyślnym koncie Compute z rolą `roles/editor`.
 
 ## Cloud Logging
 
@@ -186,6 +187,7 @@ W projekcie są też konta, których kod nie używa: `firebase-adminsdk-fbsvc@` 
 | `firestore.indexes.json` | indeks złożony dla listy wykładów |
 | `.firebase/` | cache Firebase CLI z ostatniego wdrożenia; poza repo, można usunąć |
 | `infra/storage-cors.json` | CORS bucketu nagrań |
+| `infra/storage-lifecycle.json` | cykl życia bucketu nagrań |
 | `api/Dockerfile` | jak zbudować obraz backendu |
 | `api/.gcloudignore` | czego nie wysyłać do Cloud Build |
 | `api/env.prod.yaml` | zmienne środowiskowe Cloud Run, bez sekretów |
@@ -204,6 +206,7 @@ Wartości `VITE_FIREBASE_*`, w tym `apiKey`, nie są tajne: i tak trafiają do k
 | `make deploy` | jedno i drugie |
 | `make deploy-rules` | reguły i indeksy Firestore |
 | `make storage-cors` | CORS bucketu |
+| `make storage-lifecycle` | cykl życia bucketu |
 
 ## Praca lokalna
 

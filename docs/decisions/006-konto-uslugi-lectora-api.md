@@ -23,4 +23,3 @@ Backend na Cloud Run działa jako `lectora-api@lectora-517017.iam.gserviceaccoun
   - Twoje konto (dewelopera) dostaje `roles/iam.serviceAccountTokenCreator` na `lectora-api`, żeby lokalny backend mógł działać przez impersonację.
   - Agent usługi Speech (`service-569450934873@gcp-sa-speech.iam.gserviceaccount.com`) nie potrzebuje roli na buckecie: Speech czyta i zapisuje z uprawnieniami `lectora-api`.
 - Konto `firebase-adminsdk-fbsvc@…` zostaje nieużywane. Firebase Admin SDK w backendzie działa na Application Default Credentials, czyli na koncie `lectora-api`.
-- Znany problem: Cloud Build przy `make deploy-api` działa na domyślnym koncie Compute z `roles/editor`. Do poprawy ([TODO](../TODO.md)).

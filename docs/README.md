@@ -24,14 +24,13 @@ nagranie w przeglądarce → Cloud Storage → Speech-to-Text (chirp_3) → Gemi
 ## Pozostałe
 
 - [Decyzje](decisions/README.md): dlaczego jest tak, a nie inaczej
-- [TODO](TODO.md): co zostało do zrobienia
 
 ## Repozytorium
 
 ```
 api/      backend (NestJS)
 web/      frontend (React)
-infra/    CORS bucketu nagrań
+infra/    CORS i cykl życia bucketu nagrań
 docs/     dokumentacja
 Makefile, firebase.json, .firebaserc, firestore.*    wdrożenie i konfiguracja Firebase
 ```

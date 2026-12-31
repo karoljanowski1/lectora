@@ -3,7 +3,7 @@ REGION  := europe-west4
 SERVICE := lectora-api
 API_SA  := lectora-api@$(PROJECT).iam.gserviceaccount.com
 
-.PHONY: help dev-api dev-web deploy-api deploy-web deploy api-url deploy-rules storage-cors
+.PHONY: help dev-api dev-web deploy-api deploy-web deploy api-url deploy-rules storage-cors storage-lifecycle
 
 help:
 	@echo "make dev-api     # Nest lokalnie (http://localhost:3000)"
@@ -14,6 +14,7 @@ help:
 	@echo "make api-url     # URL usługi $(SERVICE)"
 	@echo "make deploy-rules # reguły i indeksy Firestore (firestore.rules, firestore.indexes.json)"
 	@echo "make storage-cors # CORS bucketu nagrań z infra/storage-cors.json"
+	@echo "make storage-lifecycle # reguła kasowania stt-output/ z infra/storage-lifecycle.json"
 
 dev-api:
 	npm --prefix api run start:dev
@@ -55,3 +56,7 @@ deploy-rules:
 # CORS bucketu nagrań: przeglądarka wysyła PUT-y do sesji resumable (decyzja 018).
 storage-cors:
 	gcloud storage buckets update gs://$(PROJECT)-recordings --cors-file=infra/storage-cors.json
+
+# Cykl życia bucketu nagrań: surowe wyniki Speech (stt-output/) kasowane po 30 dniach.
+storage-lifecycle:
+	gcloud storage buckets update gs://$(PROJECT)-recordings --lifecycle-file=infra/storage-lifecycle.json
